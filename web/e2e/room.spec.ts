@@ -34,8 +34,8 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     await expect(guest.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
     await expect(host.page.getByTestId("host-badge")).toHaveCount(1);
 
-    await host.page.getByTestId("game-card-dark-lands").click();
-    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+    await host.page.getByTestId("game-card-165384").click();
+    await expect(host.page.getByTestId("game-card-165384")).toHaveAttribute("data-pos", "0");
 
     await host.page.getByTestId("ready-btn").click();
     await guest.page.getByTestId("ready-btn").click();
@@ -65,8 +65,8 @@ test("смена игры после запуска сбрасывает launch"
   try {
     const code = await createRoom(host.page);
     await joinRoom(guest.page, code, "Боря");
-    await host.page.getByTestId("game-card-dark-lands").click();
-    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+    await host.page.getByTestId("game-card-165384").click();
+    await expect(host.page.getByTestId("game-card-165384")).toHaveAttribute("data-pos", "0");
     await host.page.getByTestId("ready-btn").click();
     await guest.page.getByTestId("ready-btn").click();
     await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
@@ -76,8 +76,8 @@ test("смена игры после запуска сбрасывает launch"
     await popup?.close();
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
 
-    await host.page.getByTestId("game-card-battle-arena").click();
-    await expect(host.page.getByTestId("game-card-battle-arena")).toHaveAttribute("data-pos", "0");
+    await host.page.getByTestId("game-card-203069").click();
+    await expect(host.page.getByTestId("game-card-203069")).toHaveAttribute("data-pos", "0");
     await expect(host.page.getByTestId("launched-banner")).toHaveCount(0);
     await expect(guest.page.getByTestId("launched-banner")).toHaveCount(0);
     await expect(host.page.getByTestId("launch-btn")).toBeDisabled();
@@ -99,8 +99,8 @@ test("уход хоста передаёт роль гостю", async ({ browse
     await expect(guest.page.getByText("Вы стали хостом")).toBeVisible();
     await expect(guest.page.locator('[data-testid^="participant-"]')).toHaveCount(1);
 
-    await guest.page.getByTestId("game-card-dark-lands").click();
-    await expect(guest.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+    await guest.page.getByTestId("game-card-165384").click();
+    await expect(guest.page.getByTestId("game-card-165384")).toHaveAttribute("data-pos", "0");
   } finally {
     await host.context.close();
     await guest.context.close();

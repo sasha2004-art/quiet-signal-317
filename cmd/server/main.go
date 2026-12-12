@@ -30,6 +30,16 @@ func main() {
 		logger.Error("catalog.load", "err", err)
 		os.Exit(1)
 	}
+	catalogSource := strings.ToLower(env("CATALOG_SOURCE", "yandex"))
+	if catalogSource == "yandex" {
+		cat.EnableSource(catalog.NewYandexSource(catalog.YandexConfig{
+			BaseURL:    env("YANDEX_CATALOG_URL", "https://yandex.ru/games/api"),
+			TagID:      envInt("YANDEX_CATALOG_TAG", 177),
+			MaxGames:   envInt("YANDEX_CATALOG_MAX_GAMES", 5),
+			OnlyOnline: envBool("YANDEX_CATALOG_ONLINE_ONLY", false),
+		}))
+		logger.Info("catalog.source", "source", "yandex", "tag", envInt("YANDEX_CATALOG_TAG", 177))
+	}
 	mgr := room.NewManager(parseDuration(env("ROOM_TTL", "6h"), 6*time.Hour), envInt("MAX_PARTICIPANTS", 8))
 
 	cfg := httpapi.Config{
@@ -49,6 +59,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	if catalogSource == "yandex" {
+		go refreshCatalog(ctx, cat, parseDuration(env("YANDEX_CATALOG_REFRESH", "0"), 0), logger)
+	}
 
 	go func() {
 		ticker := time.NewTicker(10 * time.Minute)
@@ -86,6 +100,33 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("server.shutdown", "err", err)
 		os.Exit(1)
+	}
+}
+
+func refreshCatalog(ctx context.Context, cat *catalog.Catalog, interval time.Duration, logger *slog.Logger) {
+	refresh := func() {
+		refreshCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if err := cat.Refresh(refreshCtx); err != nil {
+			logger.Warn("catalog.refresh", "source", "yandex", "err", err)
+			return
+		}
+		logger.Info("catalog.refresh", "source", "yandex", "games", len(cat.Games()))
+	}
+
+	refresh()
+	if interval <= 0 {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refresh()
+		}
 	}
 }
 

@@ -1,23 +1,57 @@
 [
   {
-    "id": "battle-arena",
-    "title": "Battle Arena: РПГ онлайн",
-    "description": "Командные бои на арене, прокачка героев и быстрые схватки",
-    "genres": ["экшен", "RPG"],
-    "launchUrl": "https://yandex.ru/games/app/battle-arena-rpg-onlain-184531"
+    "id": "340749",
+    "title": "Дыра.ио",
+    "description": "Добро пожаловать в Дыра.ио - увлекательную онлайн ио игру, где вы управляете дырой и поглощаете все на своем пути! Испытайте адреналин и удовольствие от игры, погружаясь в мир, где вы можете стать сам…",
+    "genres": [
+      "Игры .io",
+      "Казуальные"
+    ],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/13012056/2a0000018fa6119668e8a20517129701e0c2/pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/dyra-io-340749"
   },
   {
-    "id": "dark-lands",
-    "title": "Тёмные Земли",
-    "description": "Мрачное фэнтези с исследованием подземелий и прокачкой героя",
-    "genres": ["RPG", "приключения"],
-    "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610"
+    "id": "203069",
+    "title": "Surf GO: КС 2 Паркур и Симулятор Кейсов",
+    "description": "Это игра про захватывающий кс го паркур. Прыгай на рампах, выполняй крутые трюки в бхоп и становись профессионалом в игре Surf GO: КС 2 Паркур и Симулятор Кейсов\n\nЕсли вы любите коллекционировать кс 2…",
+    "genres": [
+      "Для мальчиков",
+      "Мидкорные"
+    ],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/17921938/2a00000199b1bb1e9037d72881b1fab9cfcf/pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/surf-go-ks-2-parkur-i-simuliator-keisov-203069"
   },
   {
-    "id": "knights-princesses",
-    "title": "Рыцари и Принцессы",
-    "description": "Лёгкая сказочная аркада для совместного отдыха",
-    "genres": ["казуальная", "аркада"],
-    "launchUrl": "https://yandex.ru/games/app/rytsari-i-printsessy-410637"
+    "id": "165384",
+    "title": "Шахматы",
+    "description": "Шахматам уже более полутора тысяч лет и они популярны несмотря на все новое, что появляется вокруг нас - компьютеры, интернет, социальные сети. Теперь поиграть в шахматы можно на смартфоне, планшете и…",
+    "genres": [
+      "Головоломки",
+      "Настольные"
+    ],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/1892995/2a00000185c0354a9e53a9527c755843d354/pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/shakhmaty-165384"
+  },
+  {
+    "id": "216037",
+    "title": "Импостер 3D онлайн хоррор",
+    "description": "\"Импостер 3D онлайн хоррор\" теперь в твоём браузере! Играй по сети с другими игроками или с друзьями, создав свою комнату!\n\nВ хоррор игре «Импостер 3D онлайн хоррор» 8 игровых онлайн-мультиплеер режим…",
+    "genres": [
+      "Мидкорные",
+      "Хорроры"
+    ],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/17955142/2a0000019c99da3a39dd8cc7689ca3550403/pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/imposter-3d-onlain-khorror-216037"
+  },
+  {
+    "id": "174460",
+    "title": "Дурак классический",
+    "description": "Играйте в самую популярную карточную игру с реальными соперниками, бросьте вызов другим игрокам и докажите, что вы настоящий победитель!",
+    "genres": [
+      "Карточные",
+      "Настольные"
+    ],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/3006389/2a00000182a827281e5ff8d5286874508605/pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/durak-klassicheskii-174460"
   }
 ]

@@ -47,6 +47,8 @@ type config struct {
 	pvpOnly       bool
 	detailsTop    int
 	limit         int
+	format        string
+	descLimit     int
 	resolveTag    bool
 	resolveCats   bool
 	pretty        bool
@@ -153,6 +155,8 @@ func parseFlags() config {
 	flag.BoolVar(&cfg.pvpOnly, "pvp-only", false, "require tag 748 (PVP)")
 	flag.IntVar(&cfg.detailsTop, "details-top", 0, "fetch descriptions for the top N games via get_games")
 	flag.IntVar(&cfg.limit, "limit", 0, "keep only the first N games after sorting, 0 = all")
+	flag.StringVar(&cfg.format, "format", "probe", "output format: probe or catalog (internal/catalog/games.json)")
+	flag.IntVar(&cfg.descLimit, "desc-limit", 220, "truncate descriptions to N runes in catalog format, 0 = keep all")
 	flag.BoolVar(&cfg.resolveTag, "resolve-tag", true, "fetch tag titles")
 	flag.BoolVar(&cfg.resolveCats, "resolve-categories", true, "fetch category titles")
 	flag.BoolVar(&cfg.pretty, "pretty", true, "pretty-print JSON")
@@ -236,7 +240,7 @@ func run(cfg config) error {
 					continue
 				}
 				out.Games[i].Description = d.Description
-				if len(d.CategoriesNames) > 0 {
+				if len(out.Games[i].CategorySet) == 0 && len(d.CategoriesNames) > 0 {
 					out.Games[i].CategorySet = d.CategoriesNames
 				}
 			}
@@ -244,7 +248,53 @@ func run(cfg config) error {
 	}
 
 	fmt.Fprintf(os.Stderr, "fetched %d unique games in %d pages (tag %d)\n", out.Count, pages, cfg.tagID)
-	return writeOutput(cfg, out)
+	if cfg.format == "catalog" {
+		return writeJSON(cfg, toCatalogGames(out.Games, cfg.descLimit))
+	}
+	return writeJSON(cfg, out)
+}
+
+type catalogGame struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Genres      []string `json:"genres"`
+	CoverURL    string   `json:"coverUrl,omitempty"`
+	LaunchURL   string   `json:"launchUrl"`
+}
+
+func toCatalogGames(games []gameOut, descLimit int) []catalogGame {
+	out := make([]catalogGame, 0, len(games))
+	for _, g := range games {
+		genres := g.CategorySet
+		if len(genres) == 0 {
+			genres = []string{"Мультиплеер"}
+		}
+		if len(genres) > 3 {
+			genres = genres[:3]
+		}
+		out = append(out, catalogGame{
+			ID:          g.ID,
+			Title:       g.Title,
+			Description: truncateRunes(g.Description, descLimit),
+			Genres:      genres,
+			CoverURL:    g.CoverURL,
+			LaunchURL:   g.LaunchURL,
+		})
+	}
+	return out
+}
+
+func truncateRunes(s string, limit int) string {
+	s = strings.TrimSpace(s)
+	if limit <= 0 {
+		return s
+	}
+	runes := []rune(s)
+	if len(runes) <= limit {
+		return s
+	}
+	return string(runes[:limit]) + "…"
 }
 
 func fetchTagFeed(ctx context.Context, client *http.Client, cfg config) ([]rawGame, int, error) {
@@ -548,14 +598,14 @@ func doRequest(client *http.Client, cfg config, req *http.Request) ([]byte, erro
 	return body, nil
 }
 
-func writeOutput(cfg config, out output) error {
+func writeJSON(cfg config, v any) error {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if cfg.pretty {
 		enc.SetIndent("", "  ")
 	}
-	if err := enc.Encode(out); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return err
 	}
 	if cfg.out == "" {

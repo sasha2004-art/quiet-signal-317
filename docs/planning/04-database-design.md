@@ -247,34 +247,41 @@ type meDTO struct{ PID string `json:"pid"` }
 
 ## 7. Каталог игр (seed-данные)
 
-Файл `internal/catalog/games.json`, встраивается через `//go:embed`. Ссылки проверены (HTTP 200)
-на 2026-12-12.
+Файл `internal/catalog/games.json`, встраивается через `//go:embed`. Это snapshot
+**только мультиплеерных** игр Яндекс Игр: тег `177` («мультиплеер»), топ по числу оценок.
+Ссылки и обложки проверены (HTTP 200) на 2026-12-13.
 
 | `id` | `title` | `genres` | `launchUrl` |
 |---|---|---|---|
-| `dark-lands` | Тёмные Земли | RPG, приключения | `https://yandex.ru/games/app/tiomnye-zemli-355610` |
-| `battle-arena` | Battle Arena: РПГ онлайн | экшен, RPG | `https://yandex.ru/games/app/battle-arena-rpg-onlain-184531` |
-| `knights-princesses` | Рыцари и Принцессы | казуальная, аркада | `https://yandex.ru/games/app/rytsari-i-printsessy-410637` |
+| `340749` | Дыра.ио | Игры .io, казуальные | `https://yandex.ru/games/app/dyra-io-340749` |
+| `203069` | Surf GO: КС 2 Паркур и Симулятор Кейсов | для мальчиков, мидкорные | `https://yandex.ru/games/app/surf-go-ks-2-parkur-i-simuliator-keisov-203069` |
+| `165384` | Шахматы | головоломки, настольные | `https://yandex.ru/games/app/shakhmaty-165384` |
+| `216037` | Импостер 3D онлайн хоррор | мидкорные, хорроры | `https://yandex.ru/games/app/imposter-3d-onlain-khorror-216037` |
+| `174460` | Дурак классический | карточные, настольные | `https://yandex.ru/games/app/durak-klassicheskii-174460` |
 
 Требования к seed-данным:
 
-- `launchUrl` — публичная страница, открывается без API-ключей.
-- `coverUrl` — необязателен. При отсутствии UI рисует градиент по `id` (см. `05-design-system.md`).
-  Обложки **скачиваются локально** в `web/public/covers/` перед демо, чтобы не зависеть от сети;
-  CDN-ссылка хранится в `coverSourceUrl` (служебное поле, в UI не используется).
-- Каталог не меняется в рантайме; новые игры — только правкой JSON + пересборкой.
+- `launchUrl` — публичная страница, открывается без API-ключей. Не прямой URL сборки
+  `app-*.games.s3.yandex.net`.
+- `coverUrl` — необязателен; сейчас это CDN-ссылка Яндекс Игр (`prefix-url` + `pjpg464x261`).
+  Для офлайн-демо обложки можно скачать в `web/public/covers/`; при ошибке UI рисует
+  градиент/заглушку по `id` (см. `05-design-system.md`).
+- Встроенный snapshot — fallback. При `CATALOG_SOURCE=yandex` сервер раз в час тянет живую
+  ленту тега `177`, дедуплицирует по `appID`, берёт `YANDEX_CATALOG_MAX_GAMES` (по умолчанию 5)
+  и при любой ошибке оставляет предыдущий snapshot.
+- `id` — стабильный `appID`, а не `appSlug`: slug может измениться.
 
 Полный JSON-пример:
 
 ```json
 [
   {
-    "id": "dark-lands",
-    "title": "Тёмные Земли",
-    "description": "Мрачное фэнтези с исследованием подземелий и прокачкой героя.",
-    "genres": ["RPG", "приключения"],
-    "coverSourceUrl": "https://avatars.mds.yandex.net/get-games/.../orig",
-    "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610"
+    "id": "340749",
+    "title": "Дыра.ио",
+    "description": "Онлайн-игра, где вы управляете дырой и поглощаете всё на своём пути.",
+    "genres": ["Игры .io", "Казуальные"],
+    "coverUrl": "https://avatars.mds.yandex.net/get-games/.../pjpg464x261",
+    "launchUrl": "https://yandex.ru/games/app/dyra-io-340749"
   }
 ]
 ```

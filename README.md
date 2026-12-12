@@ -80,6 +80,8 @@ BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 
 Реализовано: create/join, host-only выбор игры, ready/lost, launch + CTA, host transfer,
 журнал событий, F5 auto-rejoin, offline→online, бейдж ХОСТ, сброс launch при смене игры.
+Каталог — только мультиплеерные игры Яндекс Игр: по умолчанию живая лента тега «мультиплеер»
+(177) с fallback на встроенный snapshot (`CATALOG_SOURCE=static` отключает сеть).
 
 ## API
 
@@ -94,7 +96,7 @@ BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 | `POST` | `/api/rooms/{code}/launch` | запуск (host) |
 | `POST` | `/api/rooms/{code}/leave` | выход |
 | `GET` | `/api/rooms/{code}/log` | журнал |
-| `GET` | `/api/catalog` | 3 игры |
+| `GET` | `/api/catalog` | мультиплеерный каталог |
 | `GET` | `/api/healthz` | rooms/streams/uptime |
 
 Что уже работает: создание/вход по ссылке, выбор игры хостом, ready, запуск, инвайт, журнал событий,
