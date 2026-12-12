@@ -31,6 +31,7 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
     :data-testid="`participant-${participant.pid}`"
     :aria-label="`${participant.name}: ${statusLabel}`"
   >
+    <span v-if="isHost" class="host-badge" data-testid="host-badge">ХОСТ</span>
     <span class="user-status-pill">{{ statusLabel }}</span>
     <div class="user-inner">
       <PlayerAvatar :avatar="avatar" />
@@ -146,6 +147,21 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   border: 2px solid #fff;
   z-index: 6;
   white-space: nowrap;
+}
+
+.host-badge {
+  position: absolute;
+  top: -11px;
+  left: -8px;
+  background: var(--accent);
+  color: var(--ink-black);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 3px 7px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-black);
+  z-index: 6;
 }
 
 @media (max-width: 960px) {

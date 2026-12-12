@@ -113,6 +113,7 @@ onBeforeUnmount(() => {
         :class="{
           'anim-pop': popId === game.id,
           'is-wrapping': wrapping,
+          'is-guest': !canSelect,
         }"
         :data-pos="position(index)"
         :data-testid="`game-card-${game.id}`"
@@ -344,6 +345,10 @@ onBeforeUnmount(() => {
 
 .game-card.is-wrapping {
   opacity: 0.4 !important;
+}
+
+.game-card.is-guest {
+  cursor: default;
 }
 
 @keyframes popSquash {

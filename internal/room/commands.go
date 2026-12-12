@@ -102,6 +102,9 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 	for _, item := range r.participants {
 		item.Ready = false
 	}
+	// Новая игра — новая сессия: старый запуск больше не актуален.
+	r.launch = nil
+	r.launchVersion = 0
 	ev := r.appendEventLocked(EventGameChanged, pid, map[string]any{
 		"gameId":     gameID,
 		"prevGameId": prev,

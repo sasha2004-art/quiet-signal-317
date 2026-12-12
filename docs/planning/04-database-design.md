@@ -85,7 +85,7 @@ erDiagram
 | `Version` | `int64` | `version` | монотонно растёт | инкремент при **любой** мутации: join, leave, game, ready, host transfer |
 | `HostPID` | `string` | `hostPid` | FK → participant | всегда указывает на существующего участника |
 | `GameID` | `*string` | `gameId` | `NULL` \| FK → game | `NULL` только до первого выбора |
-| `Launch` | `*Launch` | `launch` | `{launchId, at}` \| `NULL` | не сбрасывается при смене игры |
+| `Launch` | `*Launch` | `launch` | `{launchId, at, gameUrl}` \| `NULL` | сбрасывается при смене игры: новая игра = новая сессия |
 | `CreatedAt` | `time.Time` | `createdAt` | UTC, RFC3339 | — |
 | `Seq` | `int64` | `seq` | монотонно растёт | только для `EVENT`, не для `version` |
 | `mu` | `sync.Mutex` | — | не сериализуется | вся мутация под ним |

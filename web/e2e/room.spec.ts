@@ -32,6 +32,7 @@ test("create → join → game → ready → launch, F5 сохраняет со�
 
     await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
     await expect(guest.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+    await expect(host.page.getByTestId("host-badge")).toHaveCount(1);
 
     await host.page.getByTestId("game-card-dark-lands").click();
     await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
@@ -52,6 +53,34 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     await expect(guest.page.getByTestId("room-code")).toContainText(code);
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
     await expect(guest.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("смена игры после запуска сбрасывает launch", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+    await host.page.getByTestId("ready-btn").click();
+    await guest.page.getByTestId("ready-btn").click();
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+    const popupPromise = host.page.waitForEvent("popup", { timeout: 5000 }).catch(() => null);
+    await host.page.getByTestId("launch-btn").click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
+
+    await host.page.getByTestId("game-card-battle-arena").click();
+    await expect(host.page.getByTestId("game-card-battle-arena")).toHaveAttribute("data-pos", "0");
+    await expect(host.page.getByTestId("launched-banner")).toHaveCount(0);
+    await expect(guest.page.getByTestId("launched-banner")).toHaveCount(0);
+    await expect(host.page.getByTestId("launch-btn")).toBeDisabled();
   } finally {
     await host.context.close();
     await guest.context.close();
