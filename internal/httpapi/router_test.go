@@ -6,14 +6,30 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
+
+func testRouter(t *testing.T) http.Handler {
+	t.Helper()
+	cat, err := catalog.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return NewRouter(room.NewManager(time.Hour, 8), cat, Config{
+		AllowedOrigins: []string{"http://test.local"},
+		RateLimitRPS:   1000,
+	})
+}
 
 func TestHealthz(t *testing.T) {
 	t.Parallel()
 
 	req := httptest.NewRequest(http.MethodGet, "/api/healthz", nil)
 	rec := httptest.NewRecorder()
-	NewRouter().ServeHTTP(rec, req)
+	testRouter(t).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -33,7 +49,7 @@ func TestUnknownAPIRouteIsNotSPA(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/nope", nil)
 	rec := httptest.NewRecorder()
-	NewRouter().ServeHTTP(rec, req)
+	testRouter(t).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)

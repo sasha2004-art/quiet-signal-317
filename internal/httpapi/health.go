@@ -14,11 +14,12 @@ type healthResponse struct {
 	Streams int     `json:"streams"`
 }
 
-func handleHealth(w http.ResponseWriter, _ *http.Request) {
+func (a *API) health(w http.ResponseWriter, _ *http.Request) {
+	rooms, streams := a.mgr.Stats()
 	writeJSON(w, http.StatusOK, healthResponse{
 		OK:      true,
 		Uptime:  time.Since(startedAt).Seconds(),
-		Rooms:   0,
-		Streams: 0,
+		Rooms:   rooms,
+		Streams: streams,
 	})
 }
