@@ -5,6 +5,8 @@
 Проект для хакатона (11.12.2026). Трек 1 «Социальные механики»: комната, из которой друзья
 синхронно запускают одну игру из каталога Яндекс Игр.
 
+**Демо:** https://room.contestprod.ru
+
 ## Документация
 
 - [PRD](docs/planning/01-prd.md)
@@ -59,6 +61,18 @@ pnpm --dir web build
 
 На каждый PR и push в `main`: `go vet`, `go test -race`, `go build`, `pnpm install --frozen-lockfile`,
 `pnpm build` (typecheck + Vite). Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
+
+## Деплой
+
+Merge в `main` → `.github/workflows/deploy.yml` → CI → сборка статического бинарника → `rsync` на VPS →
+`sudo /usr/local/bin/room-deploy` (атомарная подмена + healthcheck + rollback) → smoke-тест
+`https://room.contestprod.ru/api/healthz`.
+
+Конфигурация сервера хранится в [`deploy/`](deploy/): Caddyfile, systemd unit, скрипт активации.
+Секреты GitHub: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`; variable `ROOM_DOMAIN`.
+
+**Ограничение:** деплой перезапускает сервис, комнаты в памяти теряются. Не деплоить во время демо;
+за 60 минут до защиты — freeze `main`.
 
 ## Troubleshooting
 

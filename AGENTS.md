@@ -151,7 +151,9 @@ PR не мержится, если хотя бы один шаг красный.
 - Репозиторий: `sasha2004-art/quiet-signal-317` (remote настроен).
 - **Скелет и CI в `main`:** Go-сервер (`/api/healthz`, SPA-fallback, embed), Vue 3 + Vite + TS strict,
   Makefile (`build/run/test`), workflow `ci.yml`: jobs **backend** и **frontend**.
-- Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS ещё не поднят.
+- Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS поднят: Caddy + Let's Encrypt.
+- **Деплой:** merge в `main` → `deploy.yml` → `rsync` + `sudo /usr/local/bin/room-deploy`
+  (healthcheck + rollback). Публично: `https://room.contestprod.ru/api/healthz`.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
 - **Репозиторий public.** Branch protection на `main` включён: PR-only, обязательные checks
   `backend` + `frontend`, запрещены force-push и удаление. Approvals пока `0` (Sasha мержит сам),

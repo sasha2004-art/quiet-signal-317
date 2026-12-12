@@ -1,0 +1,74 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: build
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+          mkdir -p internal/httpapi/dist
+          cp -r web/dist/. internal/httpapi/dist/
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags="-s -w" -o bin/room ./cmd/server
+
+      - name: ssh setup
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: upload and activate
+        run: |
+          rsync -az --delete bin/room \
+            "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:/tmp/room-deploy/"
+          ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" \
+            'sudo /usr/local/bin/room-deploy /tmp/room-deploy'
+
+      - name: smoke test
+        run: |
+          for i in $(seq 1 15); do
+            if curl -fsS "https://${{ vars.ROOM_DOMAIN }}/api/healthz"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "smoke failed" >&2
+          exit 1
