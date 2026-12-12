@@ -3,9 +3,18 @@
 Документ скармливается агенту в контекст перед любой задачей. Если правило противоречит коду —
 прав код, но расхождение фиксируется в PR. Если противоречит этому документу — прав документ.
 
-> **Статус 12.12.2026, 20:00:** UI пересобран (v0.3) в `web/` и работает на реальном API/SSE.
-> Визуальный эталон — [`docs/design/ui-reference.md`](../design/ui-reference.md). Правила TS/Vue
-> снова актуальны; прототип — в git-теге `ui-prototype-20261212`.
+> **Статус v0.5.0:** backend/UI/e2e работают; актуальные файлы и дерево — ниже.
+> Визуальный эталон — [`docs/design/ui-reference.md`](../design/ui-reference.md).
+> Прототип до переписывания — git-тег `ui-prototype-20261212`.
+
+**Реалии, которые нельзя забыть:**
+
+- SSE `data` для доменных событий — **полный event** `{seq,ts,type,actorPid,version,payload}`;
+  `snapshot` — отдельный формат `{room,you,games,seq,reset}`.
+- Смена игры сбрасывает `launch` и `ready`.
+- `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` — reserved, не реализованы.
+- `/log` не проверяет членство; `leave` не использует `commandId`.
+- E2E запускается через `webServer` (`make build` + `bin/room`), 4 теста.
 
 ---
 
@@ -14,70 +23,77 @@
 ```
 .
 ├── .github/
+│   ├── pull_request_template.md
 │   └── workflows/
-│       ├── ci.yml              # PR + main: vet, race, build, e2e
-│       └── deploy.yml          # main: rsync на VPS + restart + smoke
-├── cmd/
-│   └── server/
-│       └── main.go             # флаги/env, сборка, graceful shutdown
+│       ├── ci.yml              # PR + main: backend (vet/race/build), frontend (build + e2e)
+│       └── deploy.yml          # main: build → rsync → room-deploy → smoke
+├── cmd/server/main.go          # env, сборка, GC, graceful shutdown
 ├── internal/
 │   ├── room/                   # домен, без HTTP
-│   │   ├── room.go
-│   │   ├── participant.go
-│   │   ├── events.go
-│   │   ├── commands.go         # идемпотентность, версии
-│   │   ├── manager.go          # map[code]*Room, TTL/GC
-│   │   ├── errors.go           # доменные ошибки
-│   │   └── *_test.go
+│   │   ├── room.go             # Room, Participant, State, Join/Leave, host transfer
+│   │   ├── events.go           # Event, ring-buffer 256, replay
+│   │   ├── streams.go          # Subscribe/Attach/Detach, SSE-каналы
+│   │   ├── commands.go         # ChangeGame/SetReady/LaunchGame, LRU идемпотентности
+│   │   ├── manager.go          # map[code]*Room, TTL/GC, Stats
+│   │   ├── ids.go              # code/PID/launchID, sanitize name
+│   │   ├── errors.go
+│   │   └── room_test.go
 │   ├── httpapi/
 │   │   ├── router.go
-│   │   ├── rooms.go
-│   │   ├── events.go           # SSE hub, реплей
+│   │   ├── api.go              # Config, API, writeJSON/decode
+│   │   ├── rooms.go            # create/join/get/log/leave/catalog
+│   │   ├── commands.go         # game/ready/launch
+│   │   ├── sse.go              # event-stream, replay, heartbeat
 │   │   ├── dto.go
+│   │   ├── errors.go
 │   │   ├── cookie.go
 │   │   ├── ratelimit.go
 │   │   ├── origin.go
-│   │   ├── dist/               # копия web/dist для //go:embed (gitignore)
+│   │   ├── static.go           # //go:embed dist + maintenance fallback
+│   │   ├── health.go
+│   │   ├── dist/               # копия web/dist (gitignore, .gitkeep)
 │   │   └── *_test.go
 │   └── catalog/
 │       ├── catalog.go
-│       ├── games.json
+│       ├── games.json          # 3 реальные игры Яндекс Игр
 │       └── catalog_test.go
 ├── web/
 │   ├── src/
 │   │   ├── main.ts
-│   │   ├── App.vue
+│   │   ├── App.vue             # Home/Room, autoJoin по URL+localStorage
 │   │   ├── api/
 │   │   │   ├── client.ts       # единственное место fetch
-│   │   │   ├── sse.ts          # EventSource + lastEventId
 │   │   │   └── types.ts        # зеркало Go DTO
-│   │   ├── composables/
-│   │   │   ├── useRoom.ts
-│   │   │   └── useRecovery.ts
-│   │   ├── components/
+│   │   ├── composables/useRoom.ts # snapshot + EventSource + reducer + actions
+│   │   ├── components/         # GameDeck, GameCard-арт, PlayerCard, LogPanel, …
 │   │   ├── screens/
 │   │   │   ├── HomeScreen.vue
 │   │   │   └── RoomScreen.vue
-│   │   └── styles/
-│   │       ├── tokens.css
-│   │       └── base.css
-│   ├── public/covers/
-│   ├── e2e/room.spec.ts
+│   │   ├── utils/              # avatar, game themes
+│   │   └── styles/             # tokens.css, base.css
+│   ├── e2e/room.spec.ts        # 4 Playwright-теста
+│   ├── playwright.config.ts
 │   ├── index.html
 │   ├── package.json
+│   ├── .npmrc                  # registry.npmjs.org
 │   ├── pnpm-lock.yaml
 │   ├── tsconfig.json
-│   ├── vite.config.ts
-│   └── playwright.config.ts
+│   └── vite.config.ts
 ├── deploy/
-│   ├── Caddyfile
-│   ├── room.service
-│   └── remote.sh               # sudo-скрипт активации + rollback
-├── docs/planning/              # 01–07
+│   ├── Caddyfile               # HTTPS, HTTP/2, flush_interval -1
+│   ├── room.service            # systemd, user room, ProtectSystem
+│   └── remote.sh               # /usr/local/bin/room-deploy: swap + healthcheck + rollback
+├── scripts/verify.sh           # 100 дублей, snapshots, повторный launch
+├── docs/
+│   ├── planning/               # 01–08
+│   ├── design/                 # UI reference + скриншоты
+│   ├── demo.md
+│   └── task.txt
 ├── .env.example
-├── Makefile
-├── go.mod
-└── README.md
+├── AGENTS.md
+├── Makefile                    # build/run/test/e2e
+├── README.md
+└── go.mod
 ```
 
 Правила размещения: новый домен — новый файл в `internal/room`; новый экран — `screens/`;
@@ -87,12 +103,12 @@
 
 | Правило | Детали |
 |---|---|
-| Ветка `main` защищена | PR обязателен, прямой push запрещён, CI должен быть зелёным, 1 approve |
+| Ветка `main` защищена | PR обязателен, прямой push запрещён, CI должен быть зелёным; approvals сейчас 0 |
 | Ветки | `feat/<task-id>-<slug>`, `fix/<task-id>-<slug>`, `chore/<slug>` |
 | Коммиты | Conventional Commits: `feat(room): reset ready on game change` |
 | PR | Один PR = одна задача из `06-tasks.md`; diff ≤ ~300 строк; описание по шаблону |
 | Merge | Squash + delete branch. История `main` линейная |
-| Теги | `demo-YYYYMMDD` перед защитой; `v0.1.0` на сдачу |
+| Теги | `v0.5.0` текущий; `demo-YYYYMMDD` перед защитой |
 | Freeze | За 60 минут до защиты `main` замораживается, деплой запрещён |
 
 Типовой цикл:
@@ -171,7 +187,7 @@ var (
 
 - `strict: true`, `noUncheckedIndexedAccess: true`, `noImplicitAny`. `any` запрещён, `unknown` — можно.
 - Один компонент — один файл, имя `PascalCase.vue`, `<script setup lang="ts">` первым блоком.
-- Сетевые вызовы — **только** в `api/client.ts`; SSE — только в `api/sse.ts`.
+- Сетевые вызовы — **только** в `api/client.ts`; SSE — только в `composables/useRoom.ts`.
 - Состояние комнаты — только в `useRoom.ts`. Компоненты получают `props`, эмитят `emit`, не мутируют
   общий объект напрямую.
 - Никакого `v-html`. Только интерполяции (XSS).
@@ -231,4 +247,4 @@ PR, который меняет только одну сторону, откло
 - [ ] Тест из `06-tasks.md` (колонка Verification) проходит.
 - [ ] Нет новых `any`, `panic`, `fmt.Println`, `TODO` без тикета.
 - [ ] Контракт синхронизирован (`types.ts` ↔ Go DTO), если менялся.
-- [ ] PR ≤ ~300 строк, описание заполнено, CI зелёный, 1 approve.
+- [ ] PR ≤ ~300 строк, описание заполнено, CI зелёный (approvals сейчас 0).
