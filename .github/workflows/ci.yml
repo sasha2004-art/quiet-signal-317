@@ -44,11 +44,11 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 12.15.0
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
       - name: install
         run: pnpm install --frozen-lockfile
       - name: typecheck + build
