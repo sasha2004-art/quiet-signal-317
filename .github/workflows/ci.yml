@@ -23,7 +23,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          # Кэш Go включим, когда появится go.sum (внешние зависимости).
           cache: false
       - name: vet
         run: go vet ./...
@@ -31,3 +30,25 @@ jobs:
         run: go test -race ./...
       - name: build
         run: go build ./...
+
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: install
+        run: pnpm install --frozen-lockfile
+      - name: typecheck + build
+        run: pnpm build

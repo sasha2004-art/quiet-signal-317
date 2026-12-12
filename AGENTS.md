@@ -14,7 +14,7 @@
 3. Найди свою задачу в `docs/planning/06-tasks.md` — работай только по ней.
 4. Сверься с `docs/planning/07-coding-convention.md` (детальные правила кода).
 5. Посмотри `docs/planning/08-roadmap.md` — кто в каком блоке и что нельзя ломать.
-6. UI-прототип удалён: визуальный эталон — `docs/design/ui-reference.md` + скриншоты.
+6. UI собран в `web/` (Vue 3 + Vite); визуальный эталон и карта фейков — `docs/design/ui-reference.md`.
 
 Если задачи нет в `06-tasks.md` — **не начинай**: сначала заведи её (issue + PR в план).
 
@@ -25,9 +25,9 @@
 | `internal/room/*` кроме `events.go`, `streams.go` | Максим | не править без его approve |
 | `internal/room/events.go`, `streams.go` | Саша | контракт SSE-шины |
 | `internal/httpapi/*` кроме `dto.go`, `errors.go`, `sse.go` | Максим | — |
-| `internal/httpapi/dto.go`, `errors.go`, `sse.go` | Саша | изменения только вместе с `web/src/api/types.ts` (после возврата UI) |
+| `internal/httpapi/dto.go`, `errors.go`, `sse.go` | Саша | изменения только вместе с `web/src/api/types.ts` |
 | `internal/catalog/*` | Максим | — |
-| `web/**` | Лена (после пересборки) | сейчас каталог удалён; эталон — `docs/design/ui-reference.md` |
+| `web/**` | Лена | визуальный эталон — `docs/design/ui-reference.md`; Саша — ревью |
 | `.github/**`, `deploy/**`, `README.md`, `AGENTS.md` | Саша | — |
 | `docs/planning/06`, `08` | Саша | — |
 
@@ -100,10 +100,12 @@ Bootstrap-исключение (только до включения protection)
 go vet ./...
 go test -race ./...
 go build ./...
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
 ```
 
 PR не мержится, если хотя бы один шаг красный. Падающий тест — P0, а не «известная проблема».
-Когда UI вернётся, добавятся `pnpm build` и Playwright, а required check `frontend` — обратно.
+Playwright-e2e добавится после `T4.1`.
 
 ## 4. Контракты, которые нельзя ломать
 
@@ -122,8 +124,8 @@ PR не мержится, если хотя бы один шаг красный.
 ## 5. Код-минимум
 
 - Go: `gofmt`, без `panic` вне `main`, без `fmt.Println`, `context` первым аргументом.
-- TS (когда UI вернётся): `strict`, без `any`, `<script setup lang="ts">`, `v-html` запрещён.
-- Сеть: только `web/src/api/client.ts`; SSE — только `web/src/api/sse.ts`.
+- TS: `strict`, без `any`, `<script setup lang="ts">`, `v-html` запрещён.
+- Сеть: только `web/src/api/client.ts`; SSE — только `web/src/composables/useRoom.ts`.
 - Состояние комнаты — только на сервере. В `localStorage` максимум `lastRoomCode` и `lastName`.
 - Никаких `setInterval`-опросов: источник обновлений — SSE.
 - Комментарии — по делу, на русском или английском, без «TODO» без номера задачи.
@@ -149,17 +151,16 @@ PR не мержится, если хотя бы один шаг красный.
 ## 8. Текущее состояние
 
 - Репозиторий: `sasha2004-art/quiet-signal-317` (remote настроен).
-- **Backend и CI в `main`:** Go-сервер (`/api/healthz`, embed, maintenance-страница), Makefile
-  (`build/run/test`), workflow `ci.yml`: job **backend**.
-- **UI-прототип удалён** 12.12.2026 для переписывания. Эталон — `docs/design/ui-reference.md`
-  + `docs/design/home.png` / `room.png`; полный код — тег **`ui-prototype-20261212`**.
-- Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS поднят: Caddy + Let's Encrypt.
+- **Backend + фронтенд в `main`:** Go API (`/api/*`, SSE), Vue 3 UI в `web/` (Metro),
+  Makefile (`build/run/test`), CI: jobs **backend** и **frontend**.
+- **UI v0.3** собран заново на реальном API/SSE: создание/вход, карусель, ready, launch, журнал.
+  Визуальный эталон — `docs/design/ui-reference.md`; прототип — тег `ui-prototype-20261212`.
+- Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS: Caddy + Let's Encrypt.
 - **Деплой:** merge в `main` → `deploy.yml` → `rsync` + `sudo /usr/local/bin/room-deploy`
-  (healthcheck + rollback). Публично: `https://room.contestprod.ru` (maintenance), `/api/healthz`.
+  (healthcheck + rollback). Публично: `https://room.contestprod.ru`.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
-- **Репозиторий public.** Branch protection на `main` включён: PR-only, обязательный check
-  `backend`, запрещены force-push и удаление. Approvals пока `0` (Sasha мержит сам),
-  поднимем до `1` после первого общего синка.
-- Следующее: либо пересборка UI по `ui-reference.md`, либо Phase 1 (домен комнаты) — по решению команды.
+- **Репозиторий public.** Branch protection на `main`: PR-only, checks `backend` + `frontend`,
+  запрещены force-push и удаление. Approvals `0` (Sasha мержит сам), поднимем до `1` после синка.
+- Следующее: e2e Playwright (два контекста + offline), проверка host transfer, полировка UI.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

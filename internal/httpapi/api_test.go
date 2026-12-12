@@ -250,7 +250,9 @@ func TestSSESnapshotAndJoin(t *testing.T) {
 	}
 
 	event, payload = readSSEEvent(t, reader)
-	if event != "participant_joined" || !strings.Contains(payload, "Боря") {
+	if event != "participant_joined" ||
+		!strings.Contains(payload, `"type":"participant_joined"`) ||
+		!strings.Contains(payload, "Боря") {
 		t.Fatalf("join event = %q %s", event, payload)
 	}
 }
