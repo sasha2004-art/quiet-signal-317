@@ -251,6 +251,8 @@ git worktree add /tmp/ui-prototype ui-prototype-20261212
 
 ![v0.3](./v03-launched.png)
 
+Публичный стенд: https://room.contestprod.ru (скриншот — [`v03-public.png`](./v03-public.png)).
+
 Что реализовано:
 
 - Home: создание комнаты и вход по коду/ссылке, loading/error, сохранение имени;
