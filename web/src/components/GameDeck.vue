@@ -115,6 +115,7 @@ onBeforeUnmount(() => {
           'is-wrapping': wrapping,
         }"
         :data-pos="position(index)"
+        :data-testid="`game-card-${game.id}`"
         :style="{ background: getGameTheme(game.id).cardGradient }"
         :aria-label="game.title"
         @click="onCardClick(game, position(index))"

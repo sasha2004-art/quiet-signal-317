@@ -102,10 +102,10 @@ go test -race ./...
 go build ./...
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
+pnpm --dir web exec playwright test
 ```
 
 PR не мержится, если хотя бы один шаг красный. Падающий тест — P0, а не «известная проблема».
-Playwright-e2e добавится после `T4.1`.
 
 ## 4. Контракты, которые нельзя ломать
 
@@ -161,6 +161,6 @@ Playwright-e2e добавится после `T4.1`.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
 - **Репозиторий public.** Branch protection на `main`: PR-only, checks `backend` + `frontend`,
   запрещены force-push и удаление. Approvals `0` (Sasha мержит сам), поднимем до `1` после синка.
-- Следующее: e2e Playwright (два контекста + offline), проверка host transfer, полировка UI.
+- Следующее: v0.4 — e2e зелёный (уже в CI), запись fallback-видео, полировка узкого экрана, финальный freeze.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

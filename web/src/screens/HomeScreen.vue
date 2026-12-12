@@ -86,6 +86,7 @@ function handleJoin() {
             <span>Ваше имя (до 24 символов)</span>
             <input
               v-model="name"
+              data-testid="name-input"
               type="text"
               placeholder="Аня"
               maxlength="24"
@@ -96,6 +97,7 @@ function handleJoin() {
           </label>
           <button
             class="bouncy-cta primary"
+            data-testid="create-room-btn"
             type="button"
             :disabled="loading"
             @click="handleCreate"
@@ -109,6 +111,7 @@ function handleJoin() {
             <span>Войти по коду или ссылке</span>
             <input
               :value="code"
+              data-testid="code-input"
               type="text"
               placeholder="K7M2QX9P"
               inputmode="text"
@@ -120,6 +123,7 @@ function handleJoin() {
           </label>
           <button
             class="bouncy-cta secondary"
+            data-testid="join-room-btn"
             type="button"
             :disabled="loading"
             @click="handleJoin"

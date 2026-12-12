@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { Snapshot } from "../api/types";
 import { useRoom } from "../composables/useRoom";
 import { getGameTheme } from "../utils/gameThemes";
@@ -40,7 +40,17 @@ const {
 
 const logOpen = ref(false);
 const toast = ref<string | null>(null);
+const launching = ref(false);
 let toastTimer: number | undefined;
+
+watch(
+  () => room.value.hostPid,
+  (next, prev) => {
+    if (!prev || !next || next === prev) return;
+    const name = room.value.participants.find((p) => p.pid === next)?.name ?? "участник";
+    showToast(next === you.value.pid ? "Вы стали хостом" : `Хост: ${name}`);
+  }
+);
 
 const activeIndex = computed(() => {
   const idx = games.value.findIndex((g) => g.id === room.value.gameId);
@@ -94,23 +104,30 @@ async function onSelect(gameId: string) {
 }
 
 async function onLaunch() {
+  if (launching.value) return;
   if (room.value.launch?.gameUrl) {
     window.open(room.value.launch.gameUrl, "_blank", "noopener,noreferrer");
     return;
   }
   if (!isHost.value || !canLaunch.value) return;
+
+  launching.value = true;
   // Окно открываем сразу в обработчике клика, иначе popup blocker его съест.
   const popup = window.open("about:blank", "_blank");
-  const url = await launch();
-  if (!url) {
-    popup?.close();
-    return;
-  }
-  if (popup) {
-    popup.opener = null;
-    popup.location.href = url;
-  } else {
-    showToast("Разрешите всплывающие окна или нажмите «Открыть игру»");
+  try {
+    const url = await launch();
+    if (!url) {
+      popup?.close();
+      return;
+    }
+    if (popup) {
+      popup.opener = null;
+      popup.location.href = url;
+    } else {
+      showToast("Разрешите всплывающие окна или нажмите «Открыть игру»");
+    }
+  } finally {
+    launching.value = false;
   }
 }
 
@@ -134,10 +151,10 @@ onBeforeUnmount(() => {
       <div class="hud-left">
         <div class="metro-badge">
           <span class="dot" />
-          <span>ROOM #{{ room.code }}</span>
+          <span data-testid="room-code">ROOM #{{ room.code }}</span>
         </div>
 
-        <button type="button" class="pill-btn small" @click="copyInvite">
+        <button type="button" class="pill-btn small" data-testid="invite-top" @click="copyInvite">
           <span>ИНВАЙТ</span>
           <span class="pill-sub">ССЫЛКА</span>
         </button>
@@ -148,6 +165,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="settings-btn"
+        data-testid="log-btn"
         aria-label="Журнал событий"
         @click="logOpen = true"
       >
@@ -167,7 +185,7 @@ onBeforeUnmount(() => {
       @select="onSelect"
     />
 
-    <div v-if="room.launch && activeGame" class="launched-banner" role="status" aria-live="polite">
+    <div v-if="room.launch && activeGame" class="launched-banner" data-testid="launched-banner" role="status" aria-live="polite">
       <span>Игра запущена: <strong>«{{ activeGame.title }}»</strong></span>
       <a
         class="open-game-link"
@@ -181,7 +199,7 @@ onBeforeUnmount(() => {
 
     <footer class="bottom-bar">
       <div class="left-controls">
-        <button type="button" class="pill-btn" @click="copyInvite">
+        <button type="button" class="pill-btn" data-testid="invite-btn" @click="copyInvite">
           <span>ИНВАЙТ</span>
           <span class="pill-sub">ССЫЛКА</span>
         </button>
@@ -189,6 +207,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="circle-btn"
+          data-testid="ready-btn"
           :class="{ 'is-ready': self?.ready && self?.status === 'connected' }"
           :disabled="busy || self?.status !== 'connected'"
           :title="`Статус: ${selfStatus}`"
@@ -228,7 +247,8 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="launch-btn"
-            :disabled="!room.launch && !canLaunch"
+            data-testid="launch-btn"
+            :disabled="!room.launch && (!canLaunch || launching)"
             :title="launchReason"
             @click="onLaunch"
           >
