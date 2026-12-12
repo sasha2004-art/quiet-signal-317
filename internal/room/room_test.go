@@ -1,0 +1,270 @@
+package room
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSanitizeName(t *testing.T) {
+	t.Parallel()
+
+	got, err := SanitizeName("  Аня \n")
+	if err != nil || got != "Аня" {
+		t.Fatalf("got %q, err %v", got, err)
+	}
+	if _, err := SanitizeName("   "); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("empty name err = %v", err)
+	}
+	long := strings.Repeat("а", 25)
+	if _, err := SanitizeName(long); !errors.Is(err, ErrInvalidName) {
+		t.Fatalf("long name err = %v", err)
+	}
+}
+
+func TestJoinAndCapacity(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 2, time.Now)
+
+	state, err := r.Join("p2", "Боря")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Participants) != 2 {
+		t.Fatalf("participants = %d, want 2", len(state.Participants))
+	}
+
+	// повторный join с тем же pid не создаёт дубликат
+	state, err = r.Join("p2", "Боря")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Participants) != 2 {
+		t.Fatalf("duplicate join -> %d participants", len(state.Participants))
+	}
+
+	if _, err := r.Join("p3", "Вера"); !errors.Is(err, ErrRoomFull) {
+		t.Fatalf("err = %v, want ErrRoomFull", err)
+	}
+}
+
+func TestChangeGameOnlyHostAndResetsReady(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	_, _ = r.Join("p2", "Боря")
+	_, _ = r.SetReady("p1", "r1", true)
+	_, _ = r.SetReady("p2", "r2", true)
+
+	v := r.Snapshot().Version
+	if _, err := r.ChangeGame("p2", "g1", "dark-lands", v); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("guest change err = %v", err)
+	}
+
+	res, err := r.ChangeGame("p1", "g2", "dark-lands", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Version != v+1 {
+		t.Fatalf("version = %d, want %d", res.Version, v+1)
+	}
+	state := r.Snapshot()
+	if state.GameID == nil || *state.GameID != "dark-lands" {
+		t.Fatalf("game = %v", state.GameID)
+	}
+	for _, p := range state.Participants {
+		if p.Ready {
+			t.Fatalf("%s still ready after game change", p.PID)
+		}
+	}
+
+	if _, err := r.ChangeGame("p1", "g3", "other", v); !errors.Is(err, ErrStaleVersion) {
+		t.Fatalf("stale err = %v", err)
+	}
+}
+
+func TestReadyIdempotency(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+
+	first, err := r.SetReady("p1", "cmd-ready", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := first.Version
+
+	for i := 0; i < 99; i++ {
+		res, err := r.SetReady("p1", "cmd-ready", true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Version != v {
+			t.Fatalf("duplicate changed version: %d -> %d", v, res.Version)
+		}
+	}
+	if got := r.Snapshot().Version; got != v {
+		t.Fatalf("version = %d, want %d", got, v)
+	}
+
+	dups := 0
+	for _, ev := range r.LastEvents(1000) {
+		if ev.Type == EventDuplicateIgnored {
+			dups++
+		}
+	}
+	if dups != 99 {
+		t.Fatalf("duplicate events = %d, want 99", dups)
+	}
+}
+
+func TestLaunchRulesAndIdempotency(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	_, _ = r.Join("p2", "Боря")
+	r.mu.Lock()
+	r.gameID = "dark-lands"
+	r.version++
+	r.mu.Unlock()
+
+	s := r.Snapshot()
+	if _, err := r.LaunchGame("p1", "l1", s.Version, "https://example.test/game"); !errors.Is(err, ErrNotAllReady) {
+		t.Fatalf("not ready err = %v", err)
+	}
+
+	_, _ = r.SetReady("p1", "r1", true)
+	_, _ = r.SetReady("p2", "r2", true)
+	s = r.Snapshot()
+	res, err := r.LaunchGame("p1", "l2", s.Version, "https://example.test/game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	launch, ok := res.Data.(Launch)
+	if !ok || launch.LaunchID == "" || launch.GameURL == "" {
+		t.Fatalf("bad launch result: %#v", res.Data)
+	}
+
+	// повтор того же commandId — тот же launch
+	dup, err := r.LaunchGame("p1", "l2", s.Version, "https://example.test/game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dup.Data.(Launch).LaunchID != launch.LaunchID {
+		t.Fatal("duplicate command created new launch")
+	}
+
+	// новая команда при том же состоянии — существующий launch, без новой вкладки
+	same, err := r.LaunchGame("p1", "l3", r.Snapshot().Version, "https://example.test/game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same.Data.(Launch).LaunchID != launch.LaunchID {
+		t.Fatal("second launch with same version must return existing launch")
+	}
+}
+
+func TestHostTransferOnDisconnect(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	_, _ = r.Join("p2", "Боря")
+
+	_, _, _, _, cancelHost, err := r.Subscribe("p1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelHost()
+
+	state := r.Snapshot()
+	if state.HostPID != "p2" {
+		t.Fatalf("host = %q, want p2", state.HostPID)
+	}
+	var host *Participant
+	for i := range state.Participants {
+		if state.Participants[i].PID == "p1" {
+			host = &state.Participants[i]
+		}
+	}
+	if host == nil || host.Status != StatusLost || host.Ready {
+		t.Fatalf("lost host state = %#v", host)
+	}
+
+	// Переподключение возвращает connected и не забирает роль назад.
+	_, _, _, ch, cancel, err := r.Subscribe("p1", state.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	select {
+	case ev := <-ch:
+		if ev.Type != EventStatusChanged {
+			t.Fatalf("first event = %s, want status_changed", ev.Type)
+		}
+	default:
+		t.Fatal("no reconnect event")
+	}
+	if got := r.Snapshot().HostPID; got != "p2" {
+		t.Fatalf("host after reconnect = %q, want p2", got)
+	}
+}
+
+func TestReplayWindow(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+
+	for i := 0; i < 300; i++ {
+		_, err := r.SetReady("p1", "cmd-"+string(rune('A'+i%26))+"-"+itoa(i), i%2 == 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(r.LastEvents(1000)) != 256 {
+		t.Fatalf("journal = %d, want 256", len(r.LastEvents(1000)))
+	}
+
+	seq := r.Snapshot().Seq
+	_, events, reset, _, cancel, err := r.Subscribe("p1", seq-10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	if reset {
+		t.Fatal("recent replay must not reset")
+	}
+	if len(events) != 10 {
+		t.Fatalf("replayed = %d, want 10", len(events))
+	}
+
+	_, _, reset, _, cancel2, err := r.Subscribe("p1", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel2()
+	if !reset {
+		t.Fatal("old replay must reset")
+	}
+}
+
+func TestLeaveLastParticipant(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	empty, err := r.Leave("p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !empty || !r.IsEmpty() {
+		t.Fatal("room should be empty")
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var buf [8]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
+}
