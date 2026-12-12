@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/sasha2004-art/y_hack_11_12_2026/internal/httpapi"
+	"github.com/sasha2004-art/quiet-signal-317/internal/httpapi"
 )
 
 func main() {

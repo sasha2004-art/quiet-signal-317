@@ -147,7 +147,7 @@ PR не мержится, если хотя бы один шаг красный.
 
 ## 8. Текущее состояние
 
-- Репозиторий: `sasha2004-art/y_hack_11_12_2026` (private), remote настроен.
+- Репозиторий: `sasha2004-art/quiet-signal-317` (remote настроен).
 - **Скелет и CI в `main`:** Go-сервер (`/api/healthz`, SPA-fallback, embed), Vue 3 + Vite + TS strict,
   Makefile (`build/run/test`), workflow `ci.yml`: jobs **backend** и **frontend**.
 - Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS ещё не поднят.

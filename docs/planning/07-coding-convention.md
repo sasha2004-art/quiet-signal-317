@@ -94,7 +94,7 @@
 Типовой цикл:
 
 ```bash
-gh repo create <org>/y_hack_11_12_2026 --private --source=. --push
+gh repo create <org>/quiet-signal-317 --private --source=. --push
 git switch -c feat/T1.3-ready-reset
 # ... код + тесты ...
 make test
