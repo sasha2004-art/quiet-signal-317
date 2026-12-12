@@ -5,7 +5,7 @@
 Проект для хакатона (11.12.2026). Трек 1 «Социальные механики»: комната, из которой друзья
 синхронно запускают одну игру из каталога Яндекс Игр.
 
-**Демо:** https://room.contestprod.ru
+**Демо:** https://room.contestprod.ru (пока maintenance-страница: UI пересобирается)
 
 ## Документация
 
@@ -13,10 +13,11 @@
 - [TRD](docs/planning/02-trd.md)
 - [User Flow](docs/planning/03-user-flow.md)
 - [Database Design](docs/planning/04-database-design.md)
-- [Design System](docs/planning/05-design-system.md)
+- [Исходная дизайн-концепция](docs/planning/05-design-system.md) (тёмная, заменена)
 - [План задач](docs/planning/06-tasks.md)
 - [Coding Conventions](docs/planning/07-coding-convention.md)
 - [Roadmap 18 часов](docs/planning/08-roadmap.md)
+- **[UI Reference — актуальный макет](docs/design/ui-reference.md)** + скриншоты
 - [Правила для агентов](AGENTS.md)
 
 ## Требования
@@ -24,15 +25,15 @@
 | | Версия |
 |---|---|
 | Go | 1.23+ |
-| Node.js | 22 LTS |
-| pnpm | 12.15.0 (см. `packageManager` в `web/package.json`) |
 | Браузер | Chrome 140+ / Яндекс Браузер 25+ |
+
+Node/pnpm временно не нужны: фронтенд удалён для переписывания.
 
 ## Запуск
 
 ```bash
 cp .env.example .env        # значения по умолчанию; секреты не коммитим
-make build                  # фронт + Go-бинарник со встроенной статикой
+make build
 make run                    # http://127.0.0.1:8080
 ```
 
@@ -41,26 +42,31 @@ make run                    # http://127.0.0.1:8080
 ```bash
 curl -s http://127.0.0.1:8080/api/healthz
 # {"ok":true,"uptimeSec":...,"rooms":0,"streams":0}
-```
-
-Разработка фронта с hot-reload (второй терминал):
-
-```bash
-./bin/room                                # API на :8080
-pnpm --dir web dev                        # http://127.0.0.1:5173, /api проксируется на :8080
+curl -s http://127.0.0.1:8080/ | head
+# maintenance-страница до возвращения UI
 ```
 
 Тесты и линт:
 
 ```bash
 make test          # go vet ./... && go test -race ./...
-pnpm --dir web build
 ```
+
+## UI
+
+Фронтенд-прототип («Frutiger Metro») удалён из `main` 12.12.2026, чтобы переписать его на реальном
+API без фейкового состояния. Сохранено:
+
+- визуальный референс: [`docs/design/ui-reference.md`](docs/design/ui-reference.md);
+- скриншоты: [`docs/design/home.png`](docs/design/home.png), [`docs/design/room.png`](docs/design/room.png);
+- полный код прототипа: git-тег **`ui-prototype-20261212`**.
+
+До пересборки сервер отдаёт maintenance-страницу, `/api/healthz` работает.
 
 ## CI
 
-На каждый PR и push в `main`: `go vet`, `go test -race`, `go build`, `pnpm install --frozen-lockfile`,
-`pnpm build` (typecheck + Vite). Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
+На каждый PR и push в `main`: `go vet`, `go test -race`, `go build`.
+Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
 
 ## Деплой
 
@@ -74,38 +80,9 @@ Merge в `main` → `.github/workflows/deploy.yml` → CI → сборка ст�
 **Ограничение:** деплой перезапускает сервис, комнаты в памяти теряются. Не деплоить во время демо;
 за 60 минут до защиты — freeze `main`.
 
-## Troubleshooting
-
-### `ERR_PNPM_META_FETCH_FAIL` / `registry.npmmirror.com`
-
-Проект фиксирует registry в [`web/.npmrc`](web/.npmrc) — глобальный `~/.npmrc` (npmmirror и т.п.)
-переопределяется. Если зеркало уже успело закэшировать битые метаданные:
-
-```bash
-pnpm store prune
-rm -rf ~/.cache/pnpm/metadata
-pnpm --dir web install --frozen-lockfile
-```
-
-Если `registry.npmjs.org` недоступен из вашей сети, переопределите registry **только для команды**,
-не коммитя локальный `.npmrc`:
-
-```bash
-NPM_CONFIG_REGISTRY=https://<рабочее-зеркало>/ pnpm --dir web install --frozen-lockfile
-```
-
-### `pnpm is running through Node.js because the script that installs its native binary was skipped`
-
-Это предупреждение о самом pnpm, не об ошибке установки. Проверьте, что скрипты не выключены,
-и переустановите pnpm:
-
-```bash
-npm config get ignore-scripts   # должно быть false
-npm i -g pnpm@12.15.0
-```
-
 ## Ограничения v0.1
 
 - Состояние комнат — в памяти процесса: рестарт сервера их теряет.
 - Одна нода, без Redis и горизонтального масштабирования.
 - Yandex ID, персистентность и 3+ участников — в roadmap.
+- UI пока отсутствует: отдаётся maintenance-страница.

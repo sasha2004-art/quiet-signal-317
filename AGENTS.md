@@ -14,6 +14,7 @@
 3. Найди свою задачу в `docs/planning/06-tasks.md` — работай только по ней.
 4. Сверься с `docs/planning/07-coding-convention.md` (детальные правила кода).
 5. Посмотри `docs/planning/08-roadmap.md` — кто в каком блоке и что нельзя ломать.
+6. UI-прототип удалён: визуальный эталон — `docs/design/ui-reference.md` + скриншоты.
 
 Если задачи нет в `06-tasks.md` — **не начинай**: сначала заведи её (issue + PR в план).
 
@@ -24,9 +25,9 @@
 | `internal/room/*` кроме `events.go`, `streams.go` | Максим | не править без его approve |
 | `internal/room/events.go`, `streams.go` | Саша | контракт SSE-шины |
 | `internal/httpapi/*` кроме `dto.go`, `errors.go`, `sse.go` | Максим | — |
-| `internal/httpapi/dto.go`, `errors.go`, `sse.go` | Саша | изменения только вместе с `web/src/api/types.ts` |
+| `internal/httpapi/dto.go`, `errors.go`, `sse.go` | Саша | изменения только вместе с `web/src/api/types.ts` (после возврата UI) |
 | `internal/catalog/*` | Максим | — |
-| `web/**` | Лена | Саша — только ревью |
+| `web/**` | Лена (после пересборки) | сейчас каталог удалён; эталон — `docs/design/ui-reference.md` |
 | `.github/**`, `deploy/**`, `README.md`, `AGENTS.md` | Саша | — |
 | `docs/planning/06`, `08` | Саша | — |
 
@@ -98,12 +99,11 @@ Bootstrap-исключение (только до включения protection)
 ```bash
 go vet ./...
 go test -race ./...
-pnpm --dir web install --frozen-lockfile
-pnpm --dir web build
-pnpm --dir web exec playwright test   # после T4.1
+go build ./...
 ```
 
 PR не мержится, если хотя бы один шаг красный. Падающий тест — P0, а не «известная проблема».
+Когда UI вернётся, добавятся `pnpm build` и Playwright, а required check `frontend` — обратно.
 
 ## 4. Контракты, которые нельзя ломать
 
@@ -122,7 +122,7 @@ PR не мержится, если хотя бы один шаг красный.
 ## 5. Код-минимум
 
 - Go: `gofmt`, без `panic` вне `main`, без `fmt.Println`, `context` первым аргументом.
-- TS: `strict`, без `any`, `<script setup lang="ts">`, `v-html` запрещён.
+- TS (когда UI вернётся): `strict`, без `any`, `<script setup lang="ts">`, `v-html` запрещён.
 - Сеть: только `web/src/api/client.ts`; SSE — только `web/src/api/sse.ts`.
 - Состояние комнаты — только на сервере. В `localStorage` максимум `lastRoomCode` и `lastName`.
 - Никаких `setInterval`-опросов: источник обновлений — SSE.
@@ -149,15 +149,17 @@ PR не мержится, если хотя бы один шаг красный.
 ## 8. Текущее состояние
 
 - Репозиторий: `sasha2004-art/quiet-signal-317` (remote настроен).
-- **Скелет и CI в `main`:** Go-сервер (`/api/healthz`, SPA-fallback, embed), Vue 3 + Vite + TS strict,
-  Makefile (`build/run/test`), workflow `ci.yml`: jobs **backend** и **frontend**.
+- **Backend и CI в `main`:** Go-сервер (`/api/healthz`, embed, maintenance-страница), Makefile
+  (`build/run/test`), workflow `ci.yml`: job **backend**.
+- **UI-прототип удалён** 12.12.2026 для переписывания. Эталон — `docs/design/ui-reference.md`
+  + `docs/design/home.png` / `room.png`; полный код — тег **`ui-prototype-20261212`**.
 - Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS поднят: Caddy + Let's Encrypt.
 - **Деплой:** merge в `main` → `deploy.yml` → `rsync` + `sudo /usr/local/bin/room-deploy`
-  (healthcheck + rollback). Публично: `https://room.contestprod.ru/api/healthz`.
+  (healthcheck + rollback). Публично: `https://room.contestprod.ru` (maintenance), `/api/healthz`.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
-- **Репозиторий public.** Branch protection на `main` включён: PR-only, обязательные checks
-  `backend` + `frontend`, запрещены force-push и удаление. Approvals пока `0` (Sasha мержит сам),
+- **Репозиторий public.** Branch protection на `main` включён: PR-only, обязательный check
+  `backend`, запрещены force-push и удаление. Approvals пока `0` (Sasha мержит сам),
   поднимем до `1` после первого общего синка.
-- Следующее: Phase 1 (домен комнаты), затем SSE-шина по контракту из `08-roadmap.md` §2.2.
+- Следующее: либо пересборка UI по `ui-reference.md`, либо Phase 1 (домен комнаты) — по решению команды.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.
