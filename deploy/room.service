@@ -1,0 +1,22 @@
+[Unit]
+Description=Room server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=room
+Group=room
+WorkingDirectory=/opt/room
+EnvironmentFile=/etc/room/room.env
+ExecStart=/opt/room/bin/room
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
