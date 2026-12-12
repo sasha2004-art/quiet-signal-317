@@ -1,0 +1,16 @@
+package room
+
+import "errors"
+
+var (
+	ErrRoomNotFound = errors.New("room not found")
+	ErrNotMember    = errors.New("not a member")
+	ErrNotHost      = errors.New("not a host")
+	ErrRoomFull     = errors.New("room is full")
+	ErrStaleVersion = errors.New("stale version")
+	ErrNotAllReady  = errors.New("not all participants are ready")
+	ErrNotConnected = errors.New("participant is not connected")
+	ErrInvalidName  = errors.New("invalid name")
+	ErrEmptyCommand = errors.New("empty command id")
+	ErrNoGame       = errors.New("game is not selected")
+)
