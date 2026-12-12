@@ -37,7 +37,7 @@
 ### Ветки
 
 ```
-main                      # защищена, только squash-merge из PR
+main                      # protected: PR + зелёные checks, force-push запрещён
 feat/T2.5-sse-hub         # новая фича, ID задачи обязателен
 fix/T3.7-double-launch    # багфикс
 chore/T0.6-ci             # инфраструктура
@@ -88,7 +88,8 @@ gh pr merge --squash --delete-branch
 - Мержить с красным CI или без approve.
 - Делать `rebase` чужой ветки.
 
-Bootstrap-исключение: первый коммит документации допускается напрямую в `main`.
+Bootstrap-исключение (только до включения protection): первый коммит документации допускался
+напрямую в `main`. Сейчас так нельзя — только PR.
 
 ## 3. CI — обязательный гейт
 
@@ -152,8 +153,9 @@ PR не мержится, если хотя бы один шаг красный.
   Makefile (`build/run/test`), workflow `ci.yml`: jobs **backend** и **frontend**.
 - Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS ещё не поднят.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
-- **Branch protection в GitHub недоступен:** private-репозиторий на free-плане. PR-only, rebase и
-  зелёный CI — правило команды, соблюдаем вручную (проверяет ревьюер).
+- **Репозиторий public.** Branch protection на `main` включён: PR-only, обязательные checks
+  `backend` + `frontend`, запрещены force-push и удаление. Approvals пока `0` (Sasha мержит сам),
+  поднимем до `1` после первого общего синка.
 - Следующее: Phase 1 (домен комнаты), затем SSE-шина по контракту из `08-roadmap.md` §2.2.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.
