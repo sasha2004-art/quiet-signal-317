@@ -28,8 +28,22 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.15.0
+          cache: true
+          cache_dependency_path: web/pnpm-lock.yaml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: build
         run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+          mkdir -p internal/httpapi/dist
+          cp -r web/dist/. internal/httpapi/dist/
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
             go build -trimpath -ldflags="-s -w" -o bin/room ./cmd/server
 

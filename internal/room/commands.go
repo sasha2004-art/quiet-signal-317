@@ -212,6 +212,7 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 		"launchId": launchID,
 		"gameId":   r.gameID,
 		"gameUrl":  gameURL,
+		"at":       r.launch.At,
 	}, true)
 
 	res := CommandResult{Seq: ev.Seq, Version: r.version, Data: *r.launch}

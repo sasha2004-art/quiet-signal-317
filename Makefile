@@ -3,18 +3,28 @@ SHELL := /bin/bash
 -include .env
 export
 
-GO  ?= go
-BIN ?= bin/room
+GO        ?= go
+PNPM      ?= pnpm
+BIN       ?= bin/room
+WEB_DIR   ?= web
+EMBED_DIR ?= internal/httpapi/dist
 
-.PHONY: help build run test vet fmt clean
+.PHONY: help build web build-go run test vet fmt clean
 
 help:
-	@echo "make build  — собрать Go-бинарник (UI пока отдаёт maintenance-страницу)"
-	@echo "make run    — сборка и запуск на \$${ADDR:-127.0.0.1:8080}"
-	@echo "make test   — go vet + go test -race"
-	@echo "make clean  — удалить bin/"
+	@echo "make build   — собрать фронт и Go-бинарник"
+	@echo "make run     — сборка и запуск на \$${ADDR:-127.0.0.1:8080}"
+	@echo "make test    — go vet + go test -race"
+	@echo "make web     — pnpm install + build + копирование в embed"
+	@echo "make clean   — удалить bin/, web/dist"
 
-build: build-go
+build: web build-go
+
+web:
+	$(PNPM) --dir $(WEB_DIR) install --frozen-lockfile
+	$(PNPM) --dir $(WEB_DIR) build
+	mkdir -p $(EMBED_DIR)
+	cp -r $(WEB_DIR)/dist/. $(EMBED_DIR)/
 
 build-go:
 	mkdir -p bin
@@ -30,7 +40,7 @@ vet:
 	$(GO) vet ./...
 
 fmt:
-	gofmt -w $$(find . -name '*.go')
+	gofmt -w $$(find . -name '*.go' -not -path './$(WEB_DIR)/*')
 
 clean:
-	rm -rf bin
+	rm -rf bin $(WEB_DIR)/dist

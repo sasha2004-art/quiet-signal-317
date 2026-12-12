@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
 const (
@@ -66,7 +68,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		for _, ev := range events {
-			if err := writeSSE(rc, w, ev.Seq, string(ev.Type), ev.Payload); err != nil {
+			if err := writeDomainEvent(rc, w, ev); err != nil {
 				return
 			}
 		}
@@ -83,7 +85,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			if err := writeSSE(rc, w, ev.Seq, string(ev.Type), ev.Payload); err != nil {
+			if err := writeDomainEvent(rc, w, ev); err != nil {
 				return
 			}
 		case <-ticker.C:
@@ -108,6 +110,14 @@ func parseAfter(r *http.Request) int64 {
 		return 0
 	}
 	return n
+}
+
+func writeDomainEvent(rc *http.ResponseController, w http.ResponseWriter, ev room.Event) error {
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	return writeSSE(rc, w, ev.Seq, string(ev.Type), raw)
 }
 
 func writeSSE(rc *http.ResponseController, w http.ResponseWriter, id int64, event string, data json.RawMessage) error {

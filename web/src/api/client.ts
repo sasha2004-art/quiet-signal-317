@@ -1,0 +1,94 @@
+import type { Snapshot } from "./types";
+
+export interface ApiErrorBody {
+  code: string;
+  message: string;
+  snapshot?: Snapshot;
+}
+
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly snapshot?: Snapshot;
+
+  constructor(status: number, body: ApiErrorBody) {
+    super(body.message || "request failed");
+    this.name = "ApiError";
+    this.status = status;
+    this.code = body.code;
+    this.snapshot = body.snapshot;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: "same-origin",
+    headers: init?.body ? { "Content-Type": "application/json" } : undefined,
+    ...init,
+  });
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  const raw = await res.text();
+  let data: unknown = null;
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+  }
+  if (!res.ok) {
+    const body = (data as { error?: ApiErrorBody } | null)?.error ?? {
+      code: "internal",
+      message: `HTTP ${res.status}`,
+    };
+    throw new ApiError(res.status, body);
+  }
+  return data as T;
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function newCommandId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `cmd-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export const api = {
+  createRoom(name: string) {
+    return post<Snapshot>("/api/rooms", { name });
+  },
+  joinRoom(code: string, name: string) {
+    return post<Snapshot>(`/api/rooms/${encodeURIComponent(code)}/join`, { name });
+  },
+  getRoom(code: string) {
+    return request<Snapshot>(`/api/rooms/${encodeURIComponent(code)}`);
+  },
+  changeGame(code: string, gameId: string, expectedVersion: number, commandId: string) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/game`, {
+      gameId,
+      expectedVersion,
+      commandId,
+    });
+  },
+  setReady(code: string, ready: boolean, commandId: string) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/ready`, {
+      ready,
+      commandId,
+    });
+  },
+  launch(code: string, expectedVersion: number, commandId: string) {
+    return post<{ seq: number; version: number; launchId: string; gameUrl: string }>(
+      `/api/rooms/${encodeURIComponent(code)}/launch`,
+      { expectedVersion, commandId }
+    );
+  },
+  leave(code: string) {
+    return post<void>(`/api/rooms/${encodeURIComponent(code)}/leave`, { commandId: newCommandId() });
+  },
+};
