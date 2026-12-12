@@ -60,6 +60,36 @@ pnpm --dir web build
 На каждый PR и push в `main`: `go vet`, `go test -race`, `go build`, `pnpm install --frozen-lockfile`,
 `pnpm build` (typecheck + Vite). Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
 
+## Troubleshooting
+
+### `ERR_PNPM_META_FETCH_FAIL` / `registry.npmmirror.com`
+
+Проект фиксирует registry в [`web/.npmrc`](web/.npmrc) — глобальный `~/.npmrc` (npmmirror и т.п.)
+переопределяется. Если зеркало уже успело закэшировать битые метаданные:
+
+```bash
+pnpm store prune
+rm -rf ~/.cache/pnpm/metadata
+pnpm --dir web install --frozen-lockfile
+```
+
+Если `registry.npmjs.org` недоступен из вашей сети, переопределите registry **только для команды**,
+не коммитя локальный `.npmrc`:
+
+```bash
+NPM_CONFIG_REGISTRY=https://<рабочее-зеркало>/ pnpm --dir web install --frozen-lockfile
+```
+
+### `pnpm is running through Node.js because the script that installs its native binary was skipped`
+
+Это предупреждение о самом pnpm, не об ошибке установки. Проверьте, что скрипты не выключены,
+и переустановите pnpm:
+
+```bash
+npm config get ignore-scripts   # должно быть false
+npm i -g pnpm@12.15.0
+```
+
 ## Ограничения v0.1
 
 - Состояние комнат — в памяти процесса: рестарт сервера их теряет.
