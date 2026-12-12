@@ -1,0 +1,347 @@
+# 04 — Database Design
+
+| | |
+|---|---|
+| **Хранилище v0.1** | **In-memory** (Go structs) — по требованию брифа: «для MVP достаточно памяти процесса» |
+| **СУБД** | Нет. `map[code]*Room` + мьютекс комнаты |
+| **Персистентность** | Вне скоупа. Roadmap R2 → SQLite (DDL-набросок в §8) |
+| **Связь с TRD** | JSON-контракты совпадают с [`02-trd.md`](./02-trd.md), §4 |
+
+Документ описывает **логическую схему** так, как если бы это была БД: сущности, поля, типы,
+ограничения, индексы, каскады. Это позволяет позже перенести модель в SQLite без переделки домена.
+
+---
+
+## 1. ER-диаграмма
+
+```mermaid
+erDiagram
+  ROOM ||--o{ PARTICIPANT : "содержит"
+  ROOM ||--o{ EVENT : "журнал"
+  ROOM }o--|| GAME : "выбрана"
+  PARTICIPANT ||--o{ COMMAND : "идемпотентность"
+  GAME ||--o{ ROOM : "запускается в"
+
+  ROOM {
+    string code PK
+    int64 version
+    string host_pid FK
+    string game_id FK "nullable"
+    string launch_id "nullable"
+    datetime launch_at "nullable"
+    datetime created_at
+    int64 seq
+  }
+  PARTICIPANT {
+    string pid PK
+    string room_code FK
+    string name
+    bool ready
+    enum status "connected|lost"
+    datetime joined_at
+    datetime last_seen_at
+  }
+  EVENT {
+    int64 seq PK
+    string room_code FK
+    string type
+    string actor_pid FK "nullable"
+    int64 version
+    datetime ts
+    json payload
+  }
+  GAME {
+    string id PK
+    string title
+    string description
+    json genres
+    string cover_url "nullable"
+    string launch_url
+  }
+  COMMAND {
+    string command_id PK
+    string participant_pid FK
+    int code
+    json response
+    int64 seq
+    datetime at
+  }
+```
+
+Примечания:
+
+- `ROOM.game_id` — `NULL` до первого выбора. `launch_*` — `NULL`, пока не было запуска; после
+  смены игры `launch` **не** обнуляется (это история последнего запуска, а не текущий статус).
+- `COMMAND` — не таблица в памяти, а LRU на 64 записи внутри `Participant`.
+- `EVENT` — ring-buffer на 256 записей внутри `Room`; старые вытесняются, `seq` не переиспользуется.
+
+---
+
+## 2. `Room`
+
+| Поле | Go | JSON | Тип/ограничение | Инвариант |
+|---|---|---|---|---|
+| `Code` | `string` | `code` | 8 симв. Crockford base32, PK | неизменяем, глобально уникален |
+| `Version` | `int64` | `version` | монотонно растёт | инкремент при **любой** мутации: join, leave, game, ready, host transfer |
+| `HostPID` | `string` | `hostPid` | FK → participant | всегда указывает на существующего участника |
+| `GameID` | `*string` | `gameId` | `NULL` \| FK → game | `NULL` только до первого выбора |
+| `Launch` | `*Launch` | `launch` | `{launchId, at}` \| `NULL` | не сбрасывается при смене игры |
+| `CreatedAt` | `time.Time` | `createdAt` | UTC, RFC3339 | — |
+| `Seq` | `int64` | `seq` | монотонно растёт | только для `EVENT`, не для `version` |
+| `mu` | `sync.Mutex` | — | не сериализуется | вся мутация под ним |
+| `byPID` | `map[string]*Participant` | — | индекс | ключи совпадают с `Participants[].PID` |
+| `events` | `[]Event` | — | cap 256 | `events[len-1].Seq == Seq` |
+
+Уникальность `code` обеспечивается `map[code]*Room` + повторная генерация при коллизии (вероятность
+исчезающе мала при 40 битах, но проверка стоит 3 строки).
+
+## 3. `Participant`
+
+| Поле | Go | JSON | Тип/ограничение | Инвариант |
+|---|---|---|---|---|
+| `PID` | `string` | `pid` | 32 случ. байта, base64url | выдаётся сервером, PK внутри комнаты |
+| `Name` | `string` | `name` | trim, 1..24 руны, без управляющих | не пусто |
+| `Ready` | `bool` | `ready` | — | `status == lost ⇒ ready == false` |
+| `Status` | `Status` | `status` | `connected` \| `lost` | — |
+| `JoinedAt` | `time.Time` | `joinedAt` | UTC | используется для выбора нового хоста |
+| `LastSeenAt` | `time.Time` | — (не отдаём) | UTC | обновляется на каждом SSE-write/heartbeat |
+| `commands` | `*lru(64)` | — | `commandId → cmdResult` | TTL нет, вытеснение по LRU |
+
+Порядок `Participants` в снапшоте — по `JoinedAt` возрастанию (детерминированно для тестов и diff'ов).
+
+## 4. `Event` (журнал)
+
+| Поле | Go | JSON | Ограничение |
+|---|---|---|---|
+| `Seq` | `int64` | `seq` | PK, монотонный, стартует с 1 |
+| `TS` | `time.Time` | `ts` | UTC, ставится сервером (не клиентом) |
+| `Type` | `EventType` | `type` | см. таблицу ниже |
+| `ActorPID` | `string` | `actorPid` | `omitempty`; у системных событий пусто |
+| `Version` | `int64` | `version` | версия комнаты **после** мутации |
+| `Payload` | `json.RawMessage` | поля верхнего уровня события | типизируется по `type` |
+
+### Типы событий и payload
+
+| `type` | Payload | Пишется в журнал | Broadcast |
+|---|---|---|---|
+| `room_created` | `{code, hostPid}` | да | — (создатель получает снапшот) |
+| `participant_joined` | `{participant}` | да | да |
+| `participant_left` | `{pid}` | да | да |
+| `status_changed` | `{pid, status}` | да | да |
+| `ready_changed` | `{pid, ready}` | да | да |
+| `game_changed` | `{gameId, prevGameId}` | да | да |
+| `host_changed` | `{hostPid, prevHostPid, reason}` | да | да |
+| `launched` | `{launchId, gameUrl}` | да | да |
+| `duplicate_ignored` | `{commandId, type}` | да | **нет** (шум) |
+| `command_rejected` | `{code, reason}` | да | **нет** (ответ в POST) |
+
+Правило: в журнал попадает **каждая** попытка команды, включая отклонённые и дубликаты — это
+доказательство для жюри («повторная команда не создала дубль, вот запись»).
+
+## 5. Коды доменных ошибок → HTTP
+
+| Домен | HTTP | `code` |
+|---|---|---|
+| `ErrRoomNotFound` | 404 | `room_not_found` |
+| `ErrNotMember` | 403 | `forbidden_not_member` |
+| `ErrNotHost` | 403 | `forbidden_not_host` |
+| `ErrRoomFull` | 409 | `room_full` |
+| `ErrStaleVersion` | 409 | `stale_version` |
+| `ErrNotAllReady` | 409 | `not_all_ready` |
+| `ErrInvalidName` / `ErrInvalidBody` | 400 | `bad_request` |
+| `ErrRateLimited` | 429 | `rate_limited` |
+
+Маппинг — в `internal/httpapi/errors.go`; домен ничего не знает про HTTP.
+
+---
+
+## 6. Go-структуры (источник истины)
+
+```go
+// internal/room/room.go
+type Status string
+
+const (
+    StatusConnected Status = "connected"
+    StatusLost      Status = "lost"
+)
+
+type Launch struct {
+    LaunchID string    `json:"launchId"`
+    At       time.Time `json:"at"`
+}
+
+type Room struct {
+    Code      string        `json:"code"`
+    Version   int64         `json:"version"`
+    HostPID   string        `json:"hostPid"`
+    GameID    *string       `json:"gameId"`
+    Launch    *Launch       `json:"launch"`
+    CreatedAt time.Time     `json:"createdAt"`
+    Participants []Participant `json:"participants"`
+    Seq       int64         `json:"seq"`
+
+    mu     sync.Mutex             `json:"-"`
+    byPID  map[string]*Participant `json:"-"`
+    events []Event                `json:"-"`
+    streams map[string][]*stream   `json:"-"` // pid → открытые SSE-потоки
+}
+
+type Participant struct {
+    PID      string    `json:"pid"`
+    Name     string    `json:"name"`
+    Ready    bool      `json:"ready"`
+    Status   Status    `json:"status"`
+    JoinedAt time.Time `json:"joinedAt"`
+
+    lastSeen time.Time `json:"-"`
+    commands *lru      `json:"-"`
+}
+
+type Event struct {
+    Seq      int64           `json:"seq"`
+    TS       time.Time       `json:"ts"`
+    Type     EventType       `json:"type"`
+    ActorPID string          `json:"actorPid,omitempty"`
+    Version  int64           `json:"version"`
+    Payload  json.RawMessage `json:"payload,omitempty"`
+}
+```
+
+```go
+// internal/catalog/catalog.go
+type Game struct {
+    ID             string   `json:"id"`
+    Title          string   `json:"title"`
+    Description    string   `json:"description"`
+    Genres         []string `json:"genres"`
+    CoverURL       string   `json:"coverUrl,omitempty"`       // локальный файл после скачивания
+    CoverSourceURL string   `json:"coverSourceUrl,omitempty"` // CDN-источник, только seed
+    LaunchURL      string   `json:"launchUrl"`
+}
+```
+
+```go
+// httpapi DTO
+type Snapshot struct {
+    Room  Room        `json:"room"`
+    You   Me          `json:"you"`
+    Games []catalog.Game `json:"games"`
+    Seq   int64       `json:"seq"`
+}
+type Me struct{ PID string `json:"pid"` }
+```
+
+**Правило синхронизации:** `web/src/api/types.ts` повторяет эти структуры 1:1. Любое изменение
+поля — одна задача, которая правит оба файла и `04-database-design.md`.
+
+---
+
+## 7. Каталог игр (seed-данные)
+
+Файл `internal/catalog/games.json`, встраивается через `//go:embed`. Ссылки проверены (HTTP 200)
+на 2026-12-12.
+
+| `id` | `title` | `genres` | `launchUrl` |
+|---|---|---|---|
+| `dark-lands` | Тёмные Земли | RPG, приключения | `https://yandex.ru/games/app/tiomnye-zemli-355610` |
+| `battle-arena` | Battle Arena: РПГ онлайн | экшен, RPG | `https://yandex.ru/games/app/battle-arena-rpg-onlain-184531` |
+| `knights-princesses` | Рыцари и Принцессы | казуальная, аркада | `https://yandex.ru/games/app/rytsari-i-printsessy-410637` |
+
+Требования к seed-данным:
+
+- `launchUrl` — публичная страница, открывается без API-ключей.
+- `coverUrl` — необязателен. При отсутствии UI рисует градиент по `id` (см. `05-design-system.md`).
+  Обложки **скачиваются локально** в `web/public/covers/` перед демо, чтобы не зависеть от сети;
+  CDN-ссылка хранится в `coverSourceUrl` (служебное поле, в UI не используется).
+- Каталог не меняется в рантайме; новые игры — только правкой JSON + пересборкой.
+
+Полный JSON-пример:
+
+```json
+[
+  {
+    "id": "dark-lands",
+    "title": "Тёмные Земли",
+    "description": "Мрачное фэнтези с исследованием подземелий и прокачкой героя.",
+    "genres": ["RPG", "приключения"],
+    "coverSourceUrl": "https://avatars.mds.yandex.net/get-games/.../orig",
+    "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610"
+  }
+]
+```
+
+---
+
+## 8. Переход на SQLite (roadmap R2) — набросок DDL
+
+Нужен, когда появятся деплой, рестарты и история. Схема повторяет логическую 1:1.
+
+```sql
+CREATE TABLE rooms (
+  code         TEXT PRIMARY KEY,
+  version      INTEGER NOT NULL DEFAULT 0,
+  host_pid     TEXT    NOT NULL,
+  game_id      TEXT    REFERENCES games(id),
+  launch_id    TEXT,
+  launch_at    TEXT,
+  seq          INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT    NOT NULL,
+  last_seen_at TEXT    NOT NULL
+);
+
+CREATE TABLE participants (
+  pid           TEXT    NOT NULL,
+  room_code     TEXT    NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
+  name          TEXT    NOT NULL CHECK (length(name) BETWEEN 1 AND 24),
+  ready         INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0,1)),
+  status        TEXT    NOT NULL CHECK (status IN ('connected','lost')),
+  joined_at     TEXT    NOT NULL,
+  PRIMARY KEY (room_code, pid)
+);
+
+CREATE TABLE events (
+  room_code TEXT    NOT NULL REFERENCES rooms(code) ON DELETE CASCADE,
+  seq       INTEGER NOT NULL,
+  ts        TEXT    NOT NULL,
+  type      TEXT    NOT NULL,
+  actor_pid TEXT,
+  version   INTEGER NOT NULL,
+  payload   TEXT    NOT NULL,
+  PRIMARY KEY (room_code, seq)
+);
+
+CREATE TABLE commands (
+  participant_pid TEXT    NOT NULL,
+  room_code       TEXT    NOT NULL,
+  command_id      TEXT    NOT NULL,
+  http_status     INTEGER NOT NULL,
+  response        TEXT    NOT NULL,
+  seq             INTEGER NOT NULL,
+  at              TEXT    NOT NULL,
+  PRIMARY KEY (room_code, participant_pid, command_id)
+);
+
+CREATE INDEX idx_events_room_seq ON events(room_code, seq);
+CREATE INDEX idx_participants_room ON participants(room_code, status);
+CREATE INDEX idx_rooms_last_seen ON rooms(last_seen_at);
+CREATE UNIQUE INDEX idx_one_host ON participants(room_code) WHERE pid = rooms.host_pid; -- не поддерживается; хост валидируется в коде
+```
+
+При миграции `COMMAND` получает TTL (например, 24 ч) — в памяти достаточно LRU-64.
+
+---
+
+## 9. Ёмкость, GC и границы
+
+| Параметр | Значение | Следствие |
+|---|---|---|
+| Комнат одновременно | 100 (цель) | ~5 МБ журналов + ~2 МБ структур |
+| Участников в комнате | 8 | UI рассчитан на 2–4, остальное — список |
+| Событий в комнате | 256 | Переполнение → старые вытесняются; клиент с `lastEventId` вне окна получает `reset` |
+| `commandId` на участника | 64 (LRU) | Повтор в пределах сессии ловится; глубже — не гарантируем |
+| Комната без активности | 6 ч | GC раз в 10 мин; снапшот недоступен, `404` |
+| Рестарт процесса / деплой | — | Всё теряется; в README и на защите — явное ограничение; деплой заморожен за 60 мин до защиты |
+
+**Что НЕ храним осознанно:** IP, User-Agent, историю игр пользователя, email, токены внешних
+сервисов, содержимое игры. Приватность по умолчанию: только имя и выбор игры.
