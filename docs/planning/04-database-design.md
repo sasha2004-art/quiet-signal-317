@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Хранилище v0.1** | **In-memory** (Go structs) — по требованию брифа: «для MVP достаточно памяти процесса» |
+| **Хранилище v0.5** | **In-memory** (Go structs) — по требованию брифа: «для MVP достаточно памяти процесса» |
 | **СУБД** | Нет. `map[code]*Room` + мьютекс комнаты |
 | **Персистентность** | Вне скоупа. Roadmap R2 → SQLite (DDL-набросок в §8) |
 | **Связь с TRD** | JSON-контракты совпадают с [`02-trd.md`](./02-trd.md), §4 |
@@ -29,6 +29,7 @@ erDiagram
     string game_id FK "nullable"
     string launch_id "nullable"
     datetime launch_at "nullable"
+    string launch_game_url "nullable"
     datetime created_at
     int64 seq
   }
@@ -70,8 +71,8 @@ erDiagram
 
 Примечания:
 
-- `ROOM.game_id` — `NULL` до первого выбора. `launch_*` — `NULL`, пока не было запуска; после
-  смены игры `launch` **не** обнуляется (это история последнего запуска, а не текущий статус).
+- `ROOM.game_id` — `NULL` до первого выбора. `launch` обнуляется при смене игры:
+  новая игра = новая сессия.
 - `COMMAND` — не таблица в памяти, а LRU на 64 записи внутри `Participant`.
 - `EVENT` — ring-buffer на 256 записей внутри `Room`; старые вытесняются, `seq` не переиспользуется.
 
@@ -130,10 +131,10 @@ erDiagram
 | `status_changed` | `{pid, status}` | да | да |
 | `ready_changed` | `{pid, ready}` | да | да |
 | `game_changed` | `{gameId, prevGameId}` | да | да |
-| `host_changed` | `{hostPid, prevHostPid, reason}` | да | да |
-| `launched` | `{launchId, gameUrl}` | да | да |
-| `duplicate_ignored` | `{commandId, type}` | да | **нет** (шум) |
-| `command_rejected` | `{code, reason}` | да | **нет** (ответ в POST) |
+| `host_changed` | `{hostPid, prevHostPid}` | да | да |
+| `launched` | `{launchId, gameId, gameUrl, at}` | да | да |
+| `duplicate_ignored` | `{commandId, command}` | да | **нет** (шум) |
+| `command_rejected` | `{commandId, command, error}` | да | **нет** (ответ в POST) |
 
 Правило: в журнал попадает **каждая** попытка команды, включая отклонённые и дубликаты — это
 доказательство для жюри («повторная команда не создала дубль, вот запись»).
@@ -148,8 +149,10 @@ erDiagram
 | `ErrRoomFull` | 409 | `room_full` |
 | `ErrStaleVersion` | 409 | `stale_version` |
 | `ErrNotAllReady` | 409 | `not_all_ready` |
-| `ErrInvalidName` / `ErrInvalidBody` | 400 | `bad_request` |
-| `ErrRateLimited` | 429 | `rate_limited` |
+| `ErrNotConnected` | 409 | `not_connected` |
+| `ErrNoGame` | 409 | `no_game` |
+| `ErrEmptyCommand` / `ErrInvalidName` | 400 | `bad_request` |
+| HTTP-level (`limiter`, Origin) | 429/403 | `rate_limited` / `forbidden_origin` |
 
 Маппинг — в `internal/httpapi/errors.go`; домен ничего не знает про HTTP.
 
@@ -169,6 +172,7 @@ const (
 type Launch struct {
     LaunchID string    `json:"launchId"`
     At       time.Time `json:"at"`
+    GameURL  string    `json:"gameUrl,omitempty"`
 }
 
 type Room struct {
@@ -181,10 +185,14 @@ type Room struct {
     Participants []Participant `json:"participants"`
     Seq       int64         `json:"seq"`
 
-    mu     sync.Mutex             `json:"-"`
-    byPID  map[string]*Participant `json:"-"`
-    events []Event                `json:"-"`
-    streams map[string][]*stream   `json:"-"` // pid → открытые SSE-потоки
+    mu             sync.Mutex              `json:"-"`
+    byPID          map[string]*Participant `json:"-"`
+    events         []Event                 `json:"-"`
+    subs           map[string][]chan Event `json:"-"`
+    launchVersion  int64                   `json:"-"`
+    lastActivity   time.Time               `json:"-"`
+    maxParticipants int                    `json:"-"`
+    now            func() time.Time        `json:"-"`
 }
 
 type Participant struct {
@@ -194,8 +202,8 @@ type Participant struct {
     Status   Status    `json:"status"`
     JoinedAt time.Time `json:"joinedAt"`
 
-    lastSeen time.Time `json:"-"`
-    commands *lru      `json:"-"`
+    lastSeen time.Time    `json:"-"`
+    commands *commandLRU  `json:"-"`
 }
 
 type Event struct {
@@ -223,13 +231,13 @@ type Game struct {
 
 ```go
 // httpapi DTO
-type Snapshot struct {
-    Room  Room        `json:"room"`
-    You   Me          `json:"you"`
-    Games []catalog.Game `json:"games"`
-    Seq   int64       `json:"seq"`
+type snapshotDTO struct {
+    Room  room.State      `json:"room"`
+    You   meDTO           `json:"you"`
+    Games []catalog.Game  `json:"games"`
+    Seq   int64           `json:"seq"`
 }
-type Me struct{ PID string `json:"pid"` }
+type meDTO struct{ PID string `json:"pid"` }
 ```
 
 **Правило синхронизации:** `web/src/api/types.ts` повторяет эти структуры 1:1. Любое изменение
@@ -285,6 +293,7 @@ CREATE TABLE rooms (
   game_id      TEXT    REFERENCES games(id),
   launch_id    TEXT,
   launch_at    TEXT,
+  launch_game_url TEXT,
   seq          INTEGER NOT NULL DEFAULT 0,
   created_at   TEXT    NOT NULL,
   last_seen_at TEXT    NOT NULL

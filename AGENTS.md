@@ -15,6 +15,8 @@
 4. Сверься с `docs/planning/07-coding-convention.md` (детальные правила кода).
 5. Посмотри `docs/planning/08-roadmap.md` — кто в каком блоке и что нельзя ломать.
 6. UI собран в `web/` (Vue 3 + Vite); визуальный эталон и карта фейков — `docs/design/ui-reference.md`.
+7. Демо и проверки: `docs/demo.md`, `scripts/verify.sh`, `make e2e`.
+8. Деплой/восстановление VPS: `deploy/README.md`.
 
 Если задачи нет в `06-tasks.md` — **не начинай**: сначала заведи её (issue + PR в план).
 
@@ -134,10 +136,11 @@ PR не мержится, если хотя бы один шаг красный.
 
 - [ ] `go vet ./...` и `go test -race ./...` зелёные.
 - [ ] `pnpm --dir web build` проходит.
+- [ ] `pnpm --dir web exec playwright test` зелёный (или явно отмеченный ручной сценарий).
 - [ ] Verification из `06-tasks.md` выполнен и приложен в PR.
 - [ ] Новое поведение покрыто тестом (happy + негативный).
 - [ ] Контракт синхронизирован (`types.ts` ↔ DTO), если менялся.
-- [ ] PR ≤ ~300 строк, CI зелёный, 1 approve.
+- [ ] PR ≤ ~300 строк, CI зелёный (approvals сейчас 0).
 
 ## 7. Координация
 
@@ -150,17 +153,18 @@ PR не мержится, если хотя бы один шаг красный.
 
 ## 8. Текущее состояние
 
-- Репозиторий: `sasha2004-art/quiet-signal-317` (remote настроен).
-- **Backend + фронтенд в `main`:** Go API (`/api/*`, SSE), Vue 3 UI в `web/` (Metro),
-  Makefile (`build/run/test`), CI: jobs **backend** и **frontend**.
-- **UI v0.3** собран заново на реальном API/SSE: создание/вход, карусель, ready, launch, журнал.
-  Визуальный эталон — `docs/design/ui-reference.md`; прототип — тег `ui-prototype-20261212`.
-- Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS: Caddy + Let's Encrypt.
-- **Деплой:** merge в `main` → `deploy.yml` → `rsync` + `sudo /usr/local/bin/room-deploy`
-  (healthcheck + rollback). Публично: `https://room.contestprod.ru`.
-- `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
-- **Репозиторий public.** Branch protection на `main`: PR-only, checks `backend` + `frontend`,
-  запрещены force-push и удаление. Approvals `0` (Sasha мержит сам), поднимем до `1` после синка.
-- Следующее: v0.4 — e2e зелёный (уже в CI), запись fallback-видео, полировка узкого экрана, финальный freeze.
+- Репозиторий: `sasha2004-art/quiet-signal-317` (public, remote настроен).
+- **v0.5.0 в `main`:** Go API + SSE, Vue 3 UI в `web/`, e2e, автодеплой на VPS.
+- Публично: `https://room.contestprod.ru`; DNS `room.contestprod.ru` → `195.2.80.245`,
+  HTTPS Caddy + Let's Encrypt, HTTP/2, SSE без буферизации.
+- Теги: `v0.3.0`, `v0.4.0`, `v0.5.0`; прототип — `ui-prototype-20261212`.
+- **Branch protection:** PR-only, checks `backend` + `frontend`, force-push/удаление запрещены,
+  approvals `0` (Sasha мержит сам).
+- **Сделано:** core loop, host-only правила, ready/lost, launch, host transfer, replay/reconnect,
+  F5/offline, идемпотентность, журнал, e2e (4), `scripts/verify.sh`, demo.
+- **Известные долги:** fallback-видео; e2e room_full/404 и host disconnect; T5.5/T5.6;
+  `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` без membership; `leave` без
+  идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
+- **Вне MVP:** persistence, Yandex ID, 3+ UI, чат, mobile, admin mode.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

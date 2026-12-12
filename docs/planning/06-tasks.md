@@ -9,9 +9,19 @@
 
 Легенда: `~мин` — оценка; зависимости указаны внутри задач, критический путь — в конце документа.
 
-> **Статус 12.12.2026, 20:00:** UI пересобран (v0.3) на реальном API/SSE по
-> [`docs/design/ui-reference.md`](../design/ui-reference.md). Задачи Phase 3 и e2e частично
-> выполнены; admin mode/форс-старт в MVP не входят. Текущий CI — `backend` + `frontend`.
+> **Статус v0.5.0 (12.12.2026, 21:15).**
+>
+> **Сделано:** Phase 0 (T0.1–T0.7), Phase 1 (T1.*), Phase 2 (T2.*), UI Phase 3
+> (T3.1–T3.10, T3.12; a11y частично), Phase 4 (T4.1–T4.6: e2e happy/offline, host transfer,
+> verify.sh, README, demo), Phase 5 (T5.1–T5.3: VPS/Caddy/HTTPS/деплой).
+>
+> **Осталось до защиты:** fallback-видео 3–5 мин; 3 прогона демо; e2e host disconnect,
+> room_full/404; T5.5 (два устройства) и T5.6 (rollback drill); полировка 900–1100 px.
+>
+> **Известные долги:** `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` не проверяет
+> членство; `leave` без идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
+>
+> **Не входит:** persistence, Yandex ID, 3+ UI, чат, mobile, admin mode.
 
 ---
 
@@ -19,7 +29,7 @@
 
 | ID | Задача | ~мин | Файлы | Verification |
 |---|---|---|---|---|
-| T0.1 | Инициализация репозитория: `go mod init`, `.gitignore` (bin, dist, node_modules, .env), README-заглушка, `gh repo create --source=. --push`, защита `main` (PR + CI + 1 approve) | 20 | `go.mod`, `.gitignore`, `README.md` | `go build ./...`; `gh repo view` показывает protected branch |
+| T0.1 | Инициализация репозитория: `go mod init`, `.gitignore`, README, `gh repo create --source=. --push`, protection `main` (PR + checks; approvals 0) | 20 | `go.mod`, `.gitignore`, `README.md` | `go build ./...`; `gh repo view` показывает protected branch |
 | T0.2 | Makefile: `build`, `run`, `test`, `fmt`, `lint`; `.env.example` по §10.6 TRD | 20 | `Makefile`, `.env.example` | `make build` завершается успешно (пустой main) |
 | T0.3 | Скелет сервера: парсинг env, `slog` JSON, `http.Server` с `ReadHeaderTimeout=5s`, `WriteTimeout=0`, graceful shutdown, `/api/healthz` со счётчиками | 30 | `cmd/server/main.go`, `internal/httpapi/router.go` | `curl -s localhost:8080/api/healthz \| jq .ok` → `true`; Ctrl+C завершает без паники |
 | T0.4 | Скаффолд фронта: Vite + Vue 3 + TS strict (`noUncheckedIndexedAccess`), `tokens.css`/`base.css` из 05, dev-proxy `/api` → 8080 | 30 | `web/package.json`, `web/tsconfig.json`, `web/vite.config.ts`, `web/src/styles/*` | `pnpm --dir web build`; `pnpm --dir web dev` открывает пустую страницу без ошибок |
@@ -55,7 +65,7 @@
 | T2.6 | Реплей: `Last-Event-ID` (заголовок) и `?lastEventId`, `reset` при промахе, дедуп по `seq` | 30 | `httpapi/events.go` | Интеграционный тест: разрыв → reconnect → состояние идентично |
 | T2.7 | Хендлеры `game`/`ready`/`launch`: `commandId`, `expectedVersion`, 403/409; launch возвращает `gameUrl` | 30 | `httpapi/commands.go` | 403 не-хост; 409 stale; повтор commandId → идентичный ответ |
 | T2.8 | `leave`, `GET /log?limit=100`, `GET /catalog`; лимиты | 25 | `httpapi/rooms.go`, `catalog.go` | leave удаляет; log отдаёт seq/ts/type/actor; catalog = 3 игры |
-| T2.9 | Защита: `Origin` allow-list, token bucket на PID + лимит комнат на IP, `TRUST_PROXY` только с loopback | 30 | `httpapi/origin.go`, `ratelimit.go` | Чужой Origin → 403; 21-й запрос/с → 429 с `Retry-After`; XFF игнорируется без TRUST_PROXY |
+| T2.9 | Защита: `Origin` allow-list + fixed-window rate limit на PID. IP-лимит/`TRUST_PROXY` — **backlog, не реализовано** | 30 | `httpapi/origin.go`, `ratelimit.go` | Чужой Origin → 403; 21-й запрос/с → 429 с `Retry-After` |
 | T2.10 | Интеграционный сценарий через `httptest.NewServer`: 2 клиента, join, game, ready×2, launch, SSE-кадры | 40 | `httpapi/integration_test.go` | Тест зелёный под `-race`, проверяет версии и `launchId` |
 | T2.11 | Наблюдаемость: счётчики в `/healthz`, сообщения `room.*`, `cmd.rejected`, `sse.drop` | 20 | `httpapi/*.go`, `cmd/server/main.go` | `/healthz` содержит rooms/streams; лог валидный JSON |
 
@@ -64,7 +74,7 @@
 | ID | Задача | ~мин | Файлы | Verification |
 |---|---|---|---|---|
 | T3.1 | `api/types.ts` (зеркало DTO) + `api/client.ts` (fetch, `ApiError`, разбор кодов) | 30 | `web/src/api/*` | `tsc --noEmit`; ошибка 409 парсится в `code` |
-| T3.2 | `api/sse.ts` + `useRoom`: снапшот → SSE с `lastEventId`, дедуп по `seq`, reconnect, `recoveryMs` | 40 | `web/src/api/sse.ts`, `composables/useRoom.ts` | Ручной тест: F5 → состояние то же; DevTools offline → баннер → online → `recoveryMs` в консоли |
+| T3.2 | `useRoom`: снапшот → SSE с `lastEventId`, дедуп по `seq`, reconnect, `recoveryMs` | 40 | `web/src/composables/useRoom.ts` | E2E: F5 → состояние то же; offline → баннер → online → `recoveryMs` |
 | T3.3 | Home: имя, создать, вход по коду (парсинг ссылки), валидация, ошибки 404/409, подсказка про инкогнито | 30 | `screens/HomeScreen.vue` | Создание ведёт на `?room=`; вставка ссылки заполняет код; пустое имя → inline-ошибка |
 | T3.4 | Room: композиция «сцена + док», header overlay (код, «Журнал», соединение), `CopyLink` | 30 | `screens/RoomScreen.vue`, `components/CopyLink.vue` | Копирование кладёт полный URL; сцена и док не перекрываются на 1440×900 |
 | T3.5 | `ParticipantAvatar` в доке: кольца ready/host/connected/lost, имя, «вы», порядок по join, `+N` при переполнении | 25 | `components/ParticipantAvatar.vue` | 2 участника, lost → красное кольцо, ready у lost не отображается |
@@ -93,7 +103,7 @@
 | ID | Задача | ~мин | Файлы | Verification |
 |---|---|---|---|---|
 | T5.1 | VPS: DNS A-запись, `ufw` 22/80/443, пользователи `room`/`deploy`, sudo только на `room-deploy` | 30 | — (runbook в README) | `ssh deploy@host` без пароля; `ufw status` |
-| T5.2 | Установка Caddy + systemd unit, `/etc/room/room.env` с прод-значениями (`COOKIE_SECURE=true`, `TRUST_PROXY=true`) | 30 | `deploy/*` | `systemctl status caddy room`; локальный `curl 127.0.0.1:8080/api/healthz` |
+| T5.2 | Установка Caddy (статический бинарник) + systemd unit, `/etc/room/room.env` (`COOKIE_SECURE=true`, `ALLOWED_ORIGINS=https://...`) | 30 | `deploy/*` | `systemctl status caddy room`; локальный `curl 127.0.0.1:8080/api/healthz` |
 | T5.3 | Первый деплой через Actions, сертификат, smoke | 30 | `.github/workflows/deploy.yml` | `curl https://room.contestprod.ru/api/healthz` → 200; замок в браузере |
 | T5.4 | Проверка SSE через прокси: два браузера, событие ready < 1 с, нет буферизации | 20 | — | Событие приходит мгновенно; `curl -N https://<домен>/api/.../events` стримит |
 | T5.5 | Публичный e2e: два устройства/сети, join, ready, launch, F5 | 25 | — | Сценарий проходит; `recoveryMs` записан |
@@ -121,7 +131,7 @@ T0.1 → T0.3 → T1.2 → T1.3 → T1.5/T1.7 → T2.2/T2.4 → T2.5 → T3.2 �
 
 Всё, что не на пути (каталог, лог-панель, деплой), можно двигать и частично резать.
 
-## Definition of Done (v0.1)
+## Definition of Done (v0.5)
 
 **Функционально (обязательно, локально):**
 

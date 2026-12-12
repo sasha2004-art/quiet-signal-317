@@ -5,7 +5,7 @@
 Проект для хакатона (11.12.2026). Трек 1 «Социальные механики»: комната, из которой друзья
 синхронно запускают одну игру из каталога Яндекс Игр.
 
-**Демо:** https://room.contestprod.ru
+**Демо:** https://room.contestprod.ru · **Версия:** v0.5.0
 
 ## Документация
 
@@ -13,7 +13,7 @@
 - [TRD](docs/planning/02-trd.md)
 - [User Flow](docs/planning/03-user-flow.md)
 - [Database Design](docs/planning/04-database-design.md)
-- [Исходная дизайн-концепция](docs/planning/05-design-system.md) (заменена)
+- [Design System](docs/planning/05-design-system.md)
 - [План задач](docs/planning/06-tasks.md)
 - [Coding Conventions](docs/planning/07-coding-convention.md)
 - [Roadmap 18 часов](docs/planning/08-roadmap.md)
@@ -71,12 +71,31 @@ BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 ## UI
 
 Актуальный интерфейс — «Frutiger Metro»: жёлтый фон, чёрные обводки, карусель игр, нижний док
-участников. Собран заново на реальном API и SSE, без локального состояния и фейковых участников.
+участников. Работает на реальном API/SSE, без локального состояния и фейковых участников.
 
 - визуальный референс: [`docs/design/ui-reference.md`](docs/design/ui-reference.md);
 - скриншоты: [`home.png`](docs/design/home.png), [`room.png`](docs/design/room.png),
-  [`v03-launched.png`](docs/design/v03-launched.png);
+  [`v03-public.png`](docs/design/v03-public.png);
 - прототип до переписывания: git-тег **`ui-prototype-20261212`**.
+
+Реализовано: create/join, host-only выбор игры, ready/lost, launch + CTA, host transfer,
+журнал событий, F5 auto-rejoin, offline→online, бейдж ХОСТ, сброс launch при смене игры.
+
+## API
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/api/rooms` | создать комнату |
+| `POST` | `/api/rooms/{code}/join` | войти/переподключиться |
+| `GET` | `/api/rooms/{code}` | snapshot |
+| `GET` | `/api/rooms/{code}/events` | SSE (`Last-Event-ID` / `?lastEventId=`) |
+| `POST` | `/api/rooms/{code}/game` | смена игры (host) |
+| `POST` | `/api/rooms/{code}/ready` | ready |
+| `POST` | `/api/rooms/{code}/launch` | запуск (host) |
+| `POST` | `/api/rooms/{code}/leave` | выход |
+| `GET` | `/api/rooms/{code}/log` | журнал |
+| `GET` | `/api/catalog` | 3 игры |
+| `GET` | `/api/healthz` | rooms/streams/uptime |
 
 Что уже работает: создание/вход по ссылке, выбор игры хостом, ready, запуск, инвайт, журнал событий,
 восстановление SSE после F5/reconnect, отображение `lost`/`connected`.
@@ -98,14 +117,19 @@ Merge в `main` → `.github/workflows/deploy.yml` → CI → сборка фр�
 smoke-тест `https://room.contestprod.ru/api/healthz`.
 
 Конфигурация сервера хранится в [`deploy/`](deploy/): Caddyfile, systemd unit, скрипт активации.
+Runbook первичной настройки/восстановления — [`deploy/README.md`](deploy/README.md).
 Секреты GitHub: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`; variable `ROOM_DOMAIN`.
 
 **Ограничение:** деплой перезапускает сервис, комнаты в памяти теряются. Не деплоить во время демо;
 за 60 минут до защиты — freeze `main`.
 
-## Ограничения v0.1
+## Ограничения v0.5
 
-- Состояние комнат — в памяти процесса: рестарт сервера их теряет.
+- Состояние комнат — в памяти процесса: рестарт сервера/деплой их теряет.
 - Одна нода, без Redis и горизонтального масштабирования.
-- Yandex ID, персистентность и 3+ участников — в roadmap.
+- Yandex ID, персистентность и 3+ UI — в roadmap.
 - Admin mode, кик и форс-старт из прототипа в MVP не входят.
+- `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` не реализованы; `/log` без проверки членства;
+  `leave` без идемпотентности.
+- Caddyfile/systemd/`room-deploy` устанавливаются вручную; workflow деплоит только бинарник.
+- Нет fallback-видео и e2e на room_full/404/host-disconnect.
