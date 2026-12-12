@@ -1,6 +1,6 @@
-# y_hack_11_12_2026
+# room
 
-[![ci](https://github.com/sasha2004-art/y_hack_11_12_2026/actions/workflows/ci.yml/badge.svg)](https://github.com/sasha2004-art/y_hack_11_12_2026/actions/workflows/ci.yml)
+[![ci](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml/badge.svg)](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml)
 
 Проект для хакатона (11.12.2026). Трек 1 «Социальные механики»: комната, из которой друзья
 синхронно запускают одну игру из каталога Яндекс Игр.
