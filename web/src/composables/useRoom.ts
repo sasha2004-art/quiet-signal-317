@@ -202,6 +202,7 @@ export function useRoom(initial: Snapshot) {
       case "game_changed": {
         const game = payload as unknown as GamePayload;
         room.value.gameId = game.gameId;
+        room.value.launch = null;
         room.value.participants.forEach((p) => {
           p.ready = false;
         });

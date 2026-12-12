@@ -206,6 +206,41 @@ func TestHostTransferOnDisconnect(t *testing.T) {
 	}
 }
 
+func TestChangeGameClearsLaunch(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	_, _ = r.Join("p2", "Боря")
+
+	initial := r.Snapshot().Version
+	if _, err := r.ChangeGame("p1", "g1", "dark-lands", initial); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = r.SetReady("p1", "r1", true)
+	_, _ = r.SetReady("p2", "r2", true)
+
+	v := r.Snapshot().Version
+	if _, err := r.LaunchGame("p1", "l1", v, "https://example.test/game"); err != nil {
+		t.Fatal(err)
+	}
+	if r.Snapshot().Launch == nil {
+		t.Fatal("launch not set")
+	}
+
+	v = r.Snapshot().Version
+	if _, err := r.ChangeGame("p1", "g2", "battle-arena", v); err != nil {
+		t.Fatal(err)
+	}
+	state := r.Snapshot()
+	if state.Launch != nil {
+		t.Fatalf("launch must be cleared on game change, got %+v", state.Launch)
+	}
+	for _, p := range state.Participants {
+		if p.Ready {
+			t.Fatalf("%s still ready", p.PID)
+		}
+	}
+}
+
 func TestReplayWindow(t *testing.T) {
 	t.Parallel()
 	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)

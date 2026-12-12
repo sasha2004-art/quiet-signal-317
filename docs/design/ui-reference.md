@@ -259,6 +259,7 @@ git worktree add /tmp/ui-prototype ui-prototype-20261212
 - Room: та же сцена-карусель и док, но данные из snapshot + SSE;
 - выбор игры только хостом (`POST /game`), ready (`POST /ready`), launch (`POST /launch`);
 - launch открывает игру у хоста и показывает CTA «Открыть игру» всем;
+- смена игры после запуска сбрасывает launch и ready — баннер исчезает, кнопка снова «Запустить»;
 - журнал событий из сервера (`seq`, `ts`, тип, payload);
 - ConnectionBanner + `recoveryMs` при reconnect;
 - F5 с авто-rejoin по cookie и сохранённому имени;
