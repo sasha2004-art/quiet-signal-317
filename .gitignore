@@ -14,7 +14,8 @@ web/dist/
 web/test-results/
 web/playwright-report/
 web/blob-report/
-internal/httpapi/dist/
+internal/httpapi/dist/*
+!internal/httpapi/dist/.gitkeep
 
 # --- ОС / редакторы --------------------------------------------------------
 .DS_Store
