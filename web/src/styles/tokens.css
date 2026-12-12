@@ -1,21 +1,37 @@
 :root {
-  --bg: #0e0f13;
-  --surface: #15171e;
-  --surface-2: #1c1f28;
-  --border: #2a2e3a;
-  --text: #f2f3f7;
-  --muted: #9aa0ae;
-  --faint: #6b7280;
-  --accent: #ffcc00;
-  --accent-ink: #14161c;
-  --ready: #3ddc97;
-  --lost: #ff5c5c;
-  --warn: #ffb020;
-  --info: #7aa2ff;
+  /* Базовые токены Frutiger Metro */
+  --ink-black: #121212;
+  --bg: #ffd014;
+  --surface: rgba(255, 252, 245, 0.92);
+  --surface-2: #ffffff;
+  --border: #121212;
+  --text: #121212;
+  --muted: #3d3f47;
+  --faint: #6c707d;
 
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
+  /* Акцент текущей игры (переопределяется динамически на экране комнаты) */
+  --game-accent: #ff2a3c;
+  --accent: #ffcc00;
+  --accent-ink: #121212;
+
+  /* Статусы участников (3D-рамки) */
+  --ready: #19d62b;
+  --ready-dark: #0e8f1b;
+  --connected: #e4e817;
+  --connected-dark: #a6aa08;
+  --lost: #b4b7bd;
+  --lost-dark: #7d8087;
+  --lost-alert: #ff3b4e;
+
+  /* Акценты режима организатора (Admin Mode) */
+  --admin-accent: #ff2a85;
+  --admin-lime: #a6ff00;
+
+  /* Радиусы и отступы */
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 26px;
+  --r-dock: 34px;
   --r-pill: 999px;
 
   --s-1: 4px;
@@ -24,12 +40,8 @@
   --s-4: 16px;
   --s-5: 24px;
   --s-6: 32px;
-  --s-7: 48px;
-  --s-8: 64px;
 
-  --t-fast: 120ms ease-out;
-  --t-base: 200ms ease-out;
-  --t-slow: 320ms ease-out;
-
-  color-scheme: dark;
+  /* Пружинные кривые (bouncy physics) */
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-card: cubic-bezier(0.28, 1.32, 0.42, 1);
 }

@@ -1,95 +1,90 @@
 <script setup lang="ts">
-const appName = "Во что играем?";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import HomeScreen from "./screens/HomeScreen.vue";
+import RoomScreen from "./screens/RoomScreen.vue";
+import { DEFAULT_GAMES } from "./utils/gameThemes";
+
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+function generateRoomCode(): string {
+  let code = "";
+  for (let i = 0; i < 8; i += 1) {
+    const idx = Math.floor(Math.random() * CROCKFORD.length);
+    code += CROCKFORD[idx] ?? "A";
+  }
+  return code;
+}
+
+function readRoomFromUrl(): string {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get("room") ?? "";
+  return raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+}
+
+const activeRoomCode = ref(readRoomFromUrl());
+const playerName = ref(window.localStorage.getItem("lastName") ?? "Аня");
+const lastRoomCode = ref(window.localStorage.getItem("lastRoomCode") ?? "");
+
+function syncUrl(code: string) {
+  const url = new URL(window.location.href);
+  if (code) {
+    url.searchParams.set("room", code);
+  } else {
+    url.searchParams.delete("room");
+  }
+  window.history.pushState({}, "", url.toString());
+}
+
+function enterRoom(code: string, name: string) {
+  playerName.value = name;
+  activeRoomCode.value = code;
+  lastRoomCode.value = code;
+  window.localStorage.setItem("lastName", name);
+  window.localStorage.setItem("lastRoomCode", code);
+  syncUrl(code);
+}
+
+function handleCreate(name: string) {
+  enterRoom(generateRoomCode(), name);
+}
+
+function handleJoin(code: string, name: string) {
+  enterRoom(code, name);
+}
+
+function handleLeave() {
+  activeRoomCode.value = "";
+  syncUrl("");
+}
+
+function onPopState() {
+  activeRoomCode.value = readRoomFromUrl();
+}
+
+onMounted(() => {
+  window.addEventListener("popstate", onPopState);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("popstate", onPopState);
+});
 </script>
 
 <template>
-  <main class="home">
-    <p class="eyebrow">Яндекс Игры · комната</p>
-    <h1>{{ appName }}</h1>
-    <p class="lead">
-      Соберите комнату и запустите одну игру вдвоём. Если связь оборвётся — состояние
-      восстановится само.
-    </p>
-
-    <div class="panel">
-      <label class="field">
-        <span>Ваше имя</span>
-        <input type="text" placeholder="Аня" maxlength="24" disabled />
-      </label>
-      <button class="cta" type="button" disabled>Создать комнату</button>
-      <p class="hint">Скелет готов. Лобби и SSE — следующие задачи Phase 1–3.</p>
-    </div>
-  </main>
+  <RoomScreen
+    v-if="activeRoomCode"
+    :key="activeRoomCode"
+    :room-code="activeRoomCode"
+    :player-name="playerName"
+    :games="DEFAULT_GAMES"
+    @leave="handleLeave"
+  />
+  <HomeScreen
+    v-else
+    :games="DEFAULT_GAMES"
+    :initial-name="playerName"
+    :initial-code="lastRoomCode"
+    @create="handleCreate"
+    @join="handleJoin"
+  />
 </template>
-
-<style scoped>
-.home {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 96px 32px 64px;
-}
-
-.eyebrow {
-  margin: 0 0 var(--s-2);
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-h1 {
-  margin: 0 0 var(--s-4);
-  font-size: 40px;
-  line-height: 1.1;
-}
-
-.lead {
-  margin: 0 0 var(--s-6);
-  max-width: 52ch;
-  color: var(--muted);
-}
-
-.panel {
-  display: grid;
-  gap: var(--s-4);
-  padding: var(--s-5);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-}
-
-.field {
-  display: grid;
-  gap: var(--s-2);
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.field input {
-  height: 44px;
-  padding: 0 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  color: var(--text);
-}
-
-.cta {
-  height: 44px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
-.cta:disabled {
-  opacity: 0.5;
-}
-
-.hint {
-  margin: 0;
-  color: var(--faint);
-  font-size: 12px;
-}
-</style>
