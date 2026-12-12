@@ -30,7 +30,7 @@ func NewManager(ttl time.Duration, maxParticipants int) *Manager {
 
 const maxParticipantsDefault = 8
 
-func (m *Manager) Create(hostPID, name string) (*Room, error) {
+func (m *Manager) Create(hostPID, name string, isPersistent bool) (*Room, error) {
 	clean, err := SanitizeName(name)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (m *Manager) Create(hostPID, name string) (*Room, error) {
 		if _, exists := m.rooms[code]; exists {
 			continue
 		}
-		r := newRoom(code, hostPID, clean, m.maxParticipants, m.now)
+		r := newRoom(code, hostPID, clean, m.maxParticipants, isPersistent, m.now)
 		m.rooms[code] = r
 		return r, nil
 	}
@@ -77,7 +77,7 @@ func (m *Manager) GC() int {
 
 	removed := 0
 	for code, r := range m.rooms {
-		if now.Sub(r.idleSince()) > m.ttl {
+		if !r.isPersistent && now.Sub(r.idleSince()) > m.ttl {
 			delete(m.rooms, code)
 			removed++
 		}
@@ -93,6 +93,39 @@ func (m *Manager) Stats() (rooms, streams int) {
 		streams += r.Streams()
 	}
 	return rooms, streams
+}
+
+func (m *Manager) IsUserBusyInOtherRoom(targetUsername, currentRoomCode string) bool {
+	if targetUsername == "" {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	for code, r := range m.rooms {
+		if code == currentRoomCode {
+			continue
+		}
+		if r.ContainsUser(targetUsername) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) RestorePersistentRoom(code, hostPID, name, gameID string) *Room {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if existing, ok := m.rooms[code]; ok {
+		return existing
+	}
+	r := newRoom(code, hostPID, name, m.maxParticipants, true, m.now)
+	if gameID != "" {
+		r.gameID = gameID
+	}
+	m.rooms[code] = r
+	return r
 }
 
 func (m *Manager) TTL() time.Duration {

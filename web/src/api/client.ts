@@ -1,4 +1,4 @@
-import type { Snapshot } from "./types";
+import type { Game, Snapshot, User } from "./types";
 
 export interface ApiErrorBody {
   code: string;
@@ -48,8 +48,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-function post<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, { method: "POST", body: JSON.stringify(body) });
+function post<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 }
 
 export function newCommandId(): string {
@@ -60,8 +60,34 @@ export function newCommandId(): string {
 }
 
 export const api = {
-  createRoom(name: string) {
-    return post<Snapshot>("/api/rooms", { name });
+  // Auth
+  register(username: string, password: string, name: string) {
+    return post<User>("/api/auth/register", { username, password, name });
+  },
+  login(username: string, password: string) {
+    return post<User>("/api/auth/login", { username, password });
+  },
+  getMe() {
+    return request<User>("/api/auth/me");
+  },
+  listUsers(roomCode?: string) {
+    return request<{ users: User[] }>(`/api/users${roomCode ? `?roomCode=${encodeURIComponent(roomCode)}` : ""}`);
+  },
+  getPendingInvites() {
+    return request<{ invites: any[] }>("/api/invites/pending");
+  },
+  logout() {
+    return post<void>("/api/auth/logout");
+  },
+
+  // Catalog
+  addGame(urlOrAppId: string, title?: string, roomCode?: string) {
+    return post<Game>("/api/catalog/add", { urlOrAppId, title, roomCode });
+  },
+
+  // Rooms & Commands
+  createRoom(name: string, isPersistent = false) {
+    return post<Snapshot>("/api/rooms", { name, isPersistent });
   },
   joinRoom(code: string, name: string) {
     return post<Snapshot>(`/api/rooms/${encodeURIComponent(code)}/join`, { name });
@@ -87,6 +113,26 @@ export const api = {
       `/api/rooms/${encodeURIComponent(code)}/launch`,
       { expectedVersion, commandId }
     );
+  },
+  sendChat(code: string, text: string) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/chat`, {
+      text,
+    });
+  },
+  setInGame(code: string, inGame: boolean) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/in-game`, {
+      inGame,
+    });
+  },
+  updateGameTime(code: string, addSeconds: number) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/game-time`, {
+      addSeconds,
+    });
+  },
+  inviteUser(code: string, toUsername: string) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/invite`, {
+      toUsername,
+    });
   },
   leave(code: string) {
     return post<void>(`/api/rooms/${encodeURIComponent(code)}/leave`, { commandId: newCommandId() });

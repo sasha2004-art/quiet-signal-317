@@ -34,6 +34,11 @@ let popTimer: number | undefined;
 let wrapTimer: number | undefined;
 let wheelLock = false;
 
+// Touch swipe variables
+let touchStartX = 0;
+let touchStartY = 0;
+let isSwiping = false;
+
 function selectByIndex(index: number) {
   if (!props.canSelect) return;
   const total = props.games.length;
@@ -73,6 +78,41 @@ function onWheel(event: WheelEvent) {
   }, 220);
 }
 
+function onTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1) return;
+  const touch = e.touches[0];
+  if (!touch) return;
+  touchStartX = touch.clientX;
+  touchStartY = touch.clientY;
+  isSwiping = false;
+}
+
+function onTouchMove(e: TouchEvent) {
+  if (e.touches.length !== 1) return;
+  const touch = e.touches[0];
+  if (!touch) return;
+  const dx = touch.clientX - touchStartX;
+  const dy = touch.clientY - touchStartY;
+  if (!isSwiping && Math.abs(dx) > Math.abs(dy) * 1.2 && Math.abs(dx) > 10) {
+    isSwiping = true;
+  }
+}
+
+function onTouchEnd(e: TouchEvent) {
+  if (!isSwiping) return;
+  const touch = e.changedTouches[0];
+  if (!touch) return;
+  const dx = touch.clientX - touchStartX;
+  if (Math.abs(dx) > 40) {
+    if (dx < 0) {
+      selectByIndex(activeIndex.value + 1);
+    } else {
+      selectByIndex(activeIndex.value - 1);
+    }
+  }
+  isSwiping = false;
+}
+
 function onKey(event: KeyboardEvent) {
   if (!props.canSelect) return;
   if (event.key === "ArrowLeft") {
@@ -94,7 +134,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="stage" @wheel.passive="onWheel">
+  <main
+    class="stage"
+    @wheel.passive="onWheel"
+    @touchstart.passive="onTouchStart"
+    @touchmove.passive="onTouchMove"
+    @touchend.passive="onTouchEnd"
+  >
     <button
       v-if="canSelect"
       type="button"
@@ -162,6 +208,7 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 0;
   perspective: 1200px;
+  touch-action: pan-y;
 }
 
 .carousel-track {
@@ -433,6 +480,42 @@ onBeforeUnmount(() => {
   }
   .nav-next {
     right: 8px;
+  }
+}
+
+@media (max-width: 768px) {
+  .stage {
+    height: 380px;
+    perspective: 800px;
+    margin-top: 10px;
+  }
+  .carousel-track {
+    height: 100%;
+  }
+  .game-card {
+    width: 240px;
+    height: 320px;
+    padding: 16px;
+  }
+  .game-card[data-pos="-1"] {
+    transform: translateX(-140px) scale(0.75) rotate(-4deg);
+  }
+  .game-card[data-pos="1"] {
+    transform: translateX(140px) scale(0.75) rotate(4deg);
+  }
+  .game-card[data-pos="-2"],
+  .game-card[data-pos="2"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .nav-arrow {
+    display: none;
+  }
+  .card-title {
+    font-size: 17px;
+  }
+  .card-desc {
+    font-size: 11px;
   }
 }
 </style>

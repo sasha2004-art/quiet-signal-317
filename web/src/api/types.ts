@@ -1,4 +1,4 @@
-export type ParticipantStatus = "connected" | "lost";
+export type ParticipantStatus = "connected" | "lost" | "in_other_room";
 
 export interface Launch {
   launchId: string;
@@ -12,6 +12,10 @@ export interface Participant {
   ready: boolean;
   status: ParticipantStatus;
   joinedAt: string;
+  gameTime?: number;
+  gameTimes?: Record<string, number>;
+  inGame?: boolean;
+  username?: string;
 }
 
 export interface Game {
@@ -23,6 +27,31 @@ export interface Game {
   launchUrl: string;
 }
 
+export interface ChatMessage {
+  id: string;
+  pid: string;
+  senderName: string;
+  text: string;
+  ts: string;
+}
+
+export interface User {
+  id: string;
+  username: string;
+  name: string;
+  createdAt: string;
+  status?: string;
+}
+
+export interface Invite {
+  inviteId: string;
+  roomCode: string;
+  fromPid: string;
+  fromName: string;
+  toUsername: string;
+  createdAt: string;
+}
+
 export interface Room {
   code: string;
   version: number;
@@ -31,6 +60,7 @@ export interface Room {
   launch: Launch | null;
   createdAt: string;
   participants: Participant[];
+  chatMessages?: ChatMessage[];
   seq: number;
 }
 
@@ -52,7 +82,15 @@ export type EventType =
   | "host_changed"
   | "launched"
   | "duplicate_ignored"
-  | "command_rejected";
+  | "command_rejected"
+  | "chat_message"
+  | "game_time_updated"
+  | "game_entered"
+  | "game_exited"
+  | "user_invited"
+  | "catalog_updated";
+
+
 
 export interface RoomEvent {
   seq: number;

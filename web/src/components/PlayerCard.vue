@@ -3,6 +3,7 @@ import { computed } from "vue";
 import type { Participant } from "../api/types";
 import PlayerAvatar from "./PlayerAvatar.vue";
 import { createSeededAvatar } from "../utils/avatar";
+import { formatGameTime } from "../composables/useGameTimer";
 
 const props = defineProps<{
   participant: Participant;
@@ -13,12 +14,22 @@ const props = defineProps<{
 
 const status = computed(() => {
   if (props.participant.status === "lost") return "offline" as const;
+  if (props.participant.inGame) return "ingame" as const;
   return props.participant.ready ? ("ready" as const) : ("connected" as const);
 });
 
 const statusLabel = computed(() => {
   if (props.participant.status === "lost") return "НЕТ СВЯЗИ";
+  if (props.participant.inGame) return "🎮 В ИГРЕ";
+  if (props.participant.username && props.participant.status === "in_other_room") return "В ДРУГОЙ КОМНАТЕ";
   return props.participant.ready ? "ГОТОВ" : "В СЕТИ";
+});
+
+const gameTimerFormatted = computed(() => {
+  if (props.participant.gameTime && props.participant.gameTime > 0) {
+    return formatGameTime(props.participant.gameTime);
+  }
+  return null;
 });
 
 const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.participant.pid}`, props.isHost));
@@ -33,6 +44,8 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   >
     <span v-if="isHost" class="host-badge" data-testid="host-badge">ХОСТ</span>
     <span class="user-status-pill">{{ statusLabel }}</span>
+    <span v-if="gameTimerFormatted" class="game-timer-pill">⏱️ {{ gameTimerFormatted }}</span>
+
     <div class="user-inner">
       <PlayerAvatar :avatar="avatar" />
       <span class="user-label">{{ isSelf ? "ВЫ" : participant.name }}</span>
@@ -64,6 +77,15 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   border: 2.5px solid var(--ink-black);
   box-shadow:
     0 6px 0 var(--ready-dark),
+    0 9px 0 var(--ink-black),
+    inset 0 3px 2px rgba(255, 255, 255, 0.75);
+}
+
+.status-ingame {
+  background: linear-gradient(180deg, #00e5ff 0%, #00b0ff 100%);
+  border: 2.5px solid var(--ink-black);
+  box-shadow:
+    0 6px 0 #0081cb,
     0 9px 0 var(--ink-black),
     inset 0 3px 2px rgba(255, 255, 255, 0.75);
 }
@@ -145,6 +167,20 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   padding: 3px 7px;
   border-radius: var(--r-pill);
   border: 2px solid #fff;
+  z-index: 6;
+  white-space: nowrap;
+}
+
+.game-timer-pill {
+  position: absolute;
+  bottom: -10px;
+  background: #00e5ff;
+  color: #0a0e17;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 1.5px solid #0a0e17;
   z-index: 6;
   white-space: nowrap;
 }

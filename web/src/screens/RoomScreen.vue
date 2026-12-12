@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import type { Snapshot } from "../api/types";
+import type { Snapshot, User } from "../api/types";
 import { useRoom } from "../composables/useRoom";
+import { useGameTimer } from "../composables/useGameTimer";
 import { getGameTheme } from "../utils/gameThemes";
 import MetroBackground from "../components/MetroBackground.vue";
 import GameDeck from "../components/GameDeck.vue";
 import PlayerCard from "../components/PlayerCard.vue";
 import ConnectionBanner from "../components/ConnectionBanner.vue";
 import LogPanel from "../components/LogPanel.vue";
+import ChatPanel from "../components/ChatPanel.vue";
+import AuthModal from "../components/AuthModal.vue";
+import InviteModal from "../components/InviteModal.vue";
+import AddGameModal from "../components/AddGameModal.vue";
+import InviteNotificationModal from "../components/InviteNotificationModal.vue";
+import GameIframeModal from "../components/GameIframeModal.vue";
 
 const props = defineProps<{
   initial: Snapshot;
@@ -32,13 +39,37 @@ const {
   error,
   busy,
   log,
+  chatMessages,
+  autoGameUrl,
   toggleReady,
   selectGame,
   launch,
+  sendChat,
+  setInGame,
+  addGame,
   leave,
 } = useRoom(props.initial);
 
+const isSelfInGame = computed(() => self.value?.inGame ?? false);
+const roomCodeRef = computed(() => room.value.code);
+const serverGameTimeRef = computed(() => self.value?.gameTime ?? 0);
+
+const { formattedTime } = useGameTimer(
+  roomCodeRef,
+  isSelfInGame,
+  connection,
+  serverGameTimeRef
+);
+
 const logOpen = ref(false);
+const chatOpen = ref(true);
+const authModalOpen = ref(false);
+const inviteModalOpen = ref(false);
+const addGameModalOpen = ref(false);
+const currentUser = ref<User | null>(null);
+
+const incomingInvite = ref<{ fromName: string; roomCode: string } | null>(null);
+
 const toast = ref<string | null>(null);
 const launching = ref(false);
 let toastTimer: number | undefined;
@@ -52,6 +83,21 @@ watch(
   }
 );
 
+watch(
+  () => log.value[0],
+  (latest) => {
+    if (latest && latest.type === "user_invited") {
+      const summary = latest.summary;
+      if (summary && currentUser.value && summary.includes(currentUser.value.username)) {
+        incomingInvite.value = {
+          fromName: "Игрок",
+          roomCode: room.value.code,
+        };
+      }
+    }
+  }
+);
+
 const activeIndex = computed(() => {
   const idx = games.value.findIndex((g) => g.id === room.value.gameId);
   return idx >= 0 ? idx : 0;
@@ -62,6 +108,7 @@ const theme = computed(() => getGameTheme(room.value.gameId ?? games.value[0]?.i
 const selfStatus = computed(() => {
   if (!self.value) return "нет связи";
   if (self.value.status === "lost") return "нет связи";
+  if (self.value.inGame) return "в игре";
   return self.value.ready ? "готов" : "в комнате";
 });
 
@@ -105,30 +152,49 @@ async function onSelect(gameId: string) {
 
 async function onLaunch() {
   if (launching.value) return;
-  if (room.value.launch?.gameUrl) {
-    window.open(room.value.launch.gameUrl, "_blank", "noopener,noreferrer");
+  if (room.value.launch || autoGameUrl.value) {
+    await setInGame(true);
     return;
   }
   if (!isHost.value || !canLaunch.value) return;
 
   launching.value = true;
-  // Окно открываем сразу в обработчике клика, иначе popup blocker его съест.
-  const popup = window.open("about:blank", "_blank");
   try {
     const url = await launch();
-    if (!url) {
-      popup?.close();
-      return;
-    }
-    if (popup) {
-      popup.opener = null;
-      popup.location.href = url;
-    } else {
-      showToast("Разрешите всплывающие окна или нажмите «Открыть игру»");
+    if (url) {
+      await setInGame(true);
     }
   } finally {
     launching.value = false;
   }
+}
+
+async function togglePauseGame() {
+  if (isSelfInGame.value) {
+    await setInGame(false);
+    showToast("Таймер поставлен на паузу");
+  } else {
+    await setInGame(true);
+    showToast("Игра возобновлена!");
+  }
+}
+
+async function handleExitGame() {
+  await setInGame(false);
+}
+
+function handleAuthenticated(user: User) {
+  currentUser.value = user;
+  showToast(`Привет, ${user.name}!`);
+}
+
+function handleInvited(user: string) {
+  showToast(`Приглашение отправлено ${user}`);
+}
+
+async function handleAddGame(urlOrAppId: string, title?: string) {
+  await addGame(urlOrAppId, title);
+  showToast("Игра добавлена в каталог!");
 }
 
 async function onLeave() {
@@ -162,46 +228,89 @@ onBeforeUnmount(() => {
 
       <div class="action-hint" aria-live="polite">{{ hint }}</div>
 
-      <button
-        type="button"
-        class="settings-btn"
-        data-testid="log-btn"
-        aria-label="Журнал событий"
-        @click="logOpen = true"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.4" aria-hidden="true">
-          <circle cx="12" cy="12" r="3.2" />
-          <path
-            d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-          />
-        </svg>
-      </button>
+      <div class="hud-right">
+        <button
+          type="button"
+          class="metro-chip-btn chat-chip"
+          :class="{ active: chatOpen }"
+          @click="chatOpen = !chatOpen"
+        >
+          💬 ЧАТ
+        </button>
+
+        <button type="button" class="metro-chip-btn add-game-btn" @click="addGameModalOpen = true">
+          + ИГРА YANDEX
+        </button>
+
+        <button type="button" class="metro-chip-btn auth-chip" @click="authModalOpen = true">
+          {{ currentUser ? currentUser.name : 'ВХОД / РЕГ' }}
+        </button>
+
+        <button
+          type="button"
+          class="settings-btn"
+          data-testid="log-btn"
+          aria-label="Журнал событий"
+          @click="logOpen = true"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.4" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83 2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            />
+          </svg>
+        </button>
+      </div>
     </header>
 
-    <GameDeck
-      :games="games"
-      :active-id="room.gameId"
-      :can-select="isHost && !busy"
-      @select="onSelect"
-    />
+    <div class="main-room-layout">
+      <!-- Плавающая Metro панель чата слева (не сдвигает карусель!) -->
+      <aside v-if="chatOpen" class="left-chat-drawer">
+        <ChatPanel
+          :messages="chatMessages"
+          :current-pid="you.pid"
+          @send="sendChat"
+        />
+      </aside>
 
+      <!-- Центрированная зона карусели 3D GameDeck -->
+      <main class="deck-center-zone">
+        <GameDeck
+          :games="games"
+          :active-id="room.gameId"
+          :can-select="isHost && !busy"
+          @select="onSelect"
+        />
+      </main>
+    </div>
+
+    <!-- Заметный баннер запуска игры для всех подключенных участников -->
     <div v-if="room.launch && activeGame" class="launched-banner" data-testid="launched-banner" role="status" aria-live="polite">
-      <span>Игра запущена: <strong>«{{ activeGame.title }}»</strong></span>
-      <a
-        class="open-game-link"
-        :href="room.launch.gameUrl || activeGame.launchUrl"
-        target="_blank"
-        rel="noopener noreferrer"
+      <span class="launch-title">🚀 ИГРА ЗАПУЩЕНА ХОСТОМ: <strong>«{{ activeGame.title }}»</strong></span>
+      <span class="timer-badge">⏱️ {{ formattedTime() }}</span>
+
+      <button
+        type="button"
+        class="pause-btn"
+        @click="togglePauseGame"
       >
-        Открыть игру ↗
-      </a>
+        {{ isSelfInGame ? '⏸ ПАУЗА' : '▶ ВОЗОБНОВИТЬ' }}
+      </button>
+
+      <button
+        type="button"
+        class="open-game-link"
+        @click="onLaunch"
+      >
+        Открыть оверлей 🎮
+      </button>
     </div>
 
     <footer class="bottom-bar">
       <div class="left-controls">
-        <button type="button" class="pill-btn" data-testid="invite-btn" @click="copyInvite">
-          <span>ИНВАЙТ</span>
-          <span class="pill-sub">ССЫЛКА</span>
+        <button type="button" class="pill-btn user-invite-pill" data-testid="invite-user-btn" @click="inviteModalOpen = true">
+          <span>+ ИГРОК</span>
+          <span class="pill-sub">ИНВАЙТ</span>
         </button>
 
         <button
@@ -218,6 +327,18 @@ onBeforeUnmount(() => {
       </div>
 
       <section class="users-dock" aria-live="polite">
+        <div class="mobile-top-row">
+          <button
+            type="button"
+            class="circle-btn mobile-ready-btn"
+            :class="{ 'is-ready': self?.ready && self?.status === 'connected' }"
+            :disabled="busy || self?.status !== 'connected'"
+            @click="toggleReady"
+          >
+            {{ self?.ready ? "ГОТОВ" : "ГОТОВ?" }}
+          </button>
+        </div>
+
         <div class="users-list">
           <PlayerCard
             v-for="p in room.participants"
@@ -252,9 +373,9 @@ onBeforeUnmount(() => {
             :title="launchReason"
             @click="onLaunch"
           >
-            {{ room.launch ? "Открыть игру" : "Запустить игру" }}
+            {{ room.launch ? (isSelfInGame ? "В ИГРУ 🎮" : "ОТКРЫТЬ ИГРУ 🎮") : "Запустить игру" }}
           </button>
-          <span class="launch-sub">{{ room.launch ? "Игра уже запущена" : launchReason }}</span>
+          <span class="launch-sub">{{ room.launch ? (isSelfInGame ? "Игра задействована" : "Нажмите для входа в игру") : launchReason }}</span>
         </div>
       </section>
 
@@ -262,6 +383,43 @@ onBeforeUnmount(() => {
         Выйти
       </button>
     </footer>
+
+    <GameIframeModal
+      v-if="isSelfInGame && room.launch && (autoGameUrl || activeGame?.launchUrl)"
+      :game-url="autoGameUrl || activeGame?.launchUrl || ''"
+      :game-title="activeGame?.title"
+      :formatted-time="formattedTime()"
+      :is-paused="!isSelfInGame"
+      @toggle-pause="togglePauseGame"
+      @close="handleExitGame"
+    />
+
+    <AuthModal
+      v-if="authModalOpen"
+      @authenticated="handleAuthenticated"
+      @close="authModalOpen = false"
+    />
+
+    <InviteModal
+      v-if="inviteModalOpen"
+      :room-code="room.code"
+      @invited="handleInvited"
+      @close="inviteModalOpen = false"
+    />
+
+    <AddGameModal
+      v-if="addGameModalOpen"
+      @add="handleAddGame"
+      @close="addGameModalOpen = false"
+    />
+
+    <InviteNotificationModal
+      v-if="incomingInvite"
+      :from-name="incomingInvite.fromName"
+      :room-code="incomingInvite.roomCode"
+      @accept="incomingInvite = null"
+      @reject="incomingInvite = null"
+    />
 
     <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
     <div v-if="toast" class="toast" role="status">{{ toast }}</div>
@@ -292,7 +450,8 @@ onBeforeUnmount(() => {
   padding: 14px 28px 0;
 }
 
-.hud-left {
+.hud-left,
+.hud-right {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -330,6 +489,65 @@ onBeforeUnmount(() => {
   box-shadow: 4px 4px 0 var(--ink-black);
 }
 
+.metro-chip-btn {
+  background: #ffffff;
+  color: var(--ink-black);
+  border: 2.5px solid var(--ink-black);
+  border-radius: var(--r-pill);
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink-black);
+  transition: transform 0.2s, background 0.2s;
+}
+
+.metro-chip-btn:hover {
+  transform: translateY(-2px);
+  background: #ffe853;
+}
+
+.chat-chip.active {
+  background: #ffe853;
+}
+
+.add-game-btn {
+  background: #3df24f;
+  color: #000;
+}
+
+.auth-chip {
+  background: #00e5ff;
+}
+
+.main-room-layout {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.left-chat-drawer {
+  position: absolute;
+  left: 28px;
+  top: 10px;
+  bottom: 10px;
+  width: 310px;
+  z-index: 40;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.deck-center-zone {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .bottom-bar {
   position: relative;
   z-index: 25;
@@ -337,7 +555,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 0 36px 26px;
+  padding: 0 36px 20px;
   width: 100%;
 }
 
@@ -371,6 +589,10 @@ onBeforeUnmount(() => {
     background 0.2s ease;
 }
 
+.user-invite-pill {
+  background: linear-gradient(180deg, #ffe853 0%, #ffb800 100%);
+}
+
 .pill-btn.small {
   width: 88px;
   height: 42px;
@@ -382,16 +604,10 @@ onBeforeUnmount(() => {
 }
 
 .pill-btn:hover {
-  background: #fff9cc;
   transform: translateY(-3px) scale(1.05);
   box-shadow:
     0 9px 0 var(--ink-black),
     inset 0 3px 0 #fff;
-}
-
-.pill-btn:active {
-  transform: translateY(4px) scale(0.92);
-  box-shadow: 0 2px 0 var(--ink-black);
 }
 
 .circle-btn {
@@ -428,11 +644,6 @@ onBeforeUnmount(() => {
   text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
 }
 
-.circle-btn:active:not(:disabled) {
-  transform: translateY(4px) scale(0.9);
-  box-shadow: 0 2px 0 var(--ink-black);
-}
-
 .circle-btn:disabled {
   opacity: 0.6;
 }
@@ -440,12 +651,12 @@ onBeforeUnmount(() => {
 .users-dock {
   flex: 1;
   max-width: 1040px;
-  min-height: 150px;
+  min-height: 140px;
   background: var(--surface);
   backdrop-filter: blur(8px);
   border: 3.5px solid var(--ink-black);
   border-radius: var(--r-dock);
-  padding: 16px 26px;
+  padding: 14px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -536,11 +747,6 @@ onBeforeUnmount(() => {
     inset 0 3px 0 rgba(255, 255, 255, 0.55);
 }
 
-.launch-btn:not(:disabled):active {
-  transform: translateY(4px) scale(0.93);
-  box-shadow: 0 2px 0 var(--ink-black);
-}
-
 .launch-btn:disabled {
   background: linear-gradient(180deg, #b5b8bf 0%, #8f939c 100%);
   opacity: 0.85;
@@ -579,6 +785,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  cursor: pointer;
+  font-size: 1.2rem;
 }
 
 .settings-btn svg {
@@ -590,28 +798,72 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 26;
   align-self: center;
-  margin-bottom: 10px;
-  background: #141414;
-  color: #fff;
-  border: 3px solid #fff;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, #fff033 0%, #ffd014 55%, #ff9d00 100%);
+  color: var(--ink-black);
+  border: 4px solid var(--ink-black);
   border-radius: var(--r-pill);
-  padding: 8px 18px;
+  padding: 10px 24px;
   display: flex;
   align-items: center;
   gap: 14px;
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.28);
+  font-size: 14px;
+  font-weight: 900;
+  box-shadow: 0 8px 0 var(--ink-black), inset 0 3px 0 #ffffff;
+}
+
+.launch-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-black);
+}
+
+.timer-badge {
+  background: #00e5ff;
+  color: var(--ink-black);
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  font-weight: 900;
+  border: 2px solid var(--ink-black);
+  box-shadow: 0 3px 0 var(--ink-black);
+}
+
+.pause-btn {
+  background: linear-gradient(180deg, #ff4757 0%, #d90429 100%);
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  font-weight: 900;
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-black);
+  box-shadow: 0 4px 0 var(--ink-black);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.pause-btn:hover {
+  transform: translateY(-2px);
 }
 
 .open-game-link {
-  background: var(--admin-lime);
-  color: var(--ink-black);
+  background: linear-gradient(180deg, #3df24f 0%, #16bf27 100%);
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
   text-decoration: none;
   font-weight: 900;
-  padding: 5px 12px;
+  font-size: 12px;
+  padding: 6px 16px;
   border-radius: var(--r-pill);
-  border: 2px solid var(--ink-black);
+  border: 2.5px solid var(--ink-black);
+  box-shadow: 0 4px 0 var(--ink-black);
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.open-game-link:hover {
+  transform: translateY(-2px);
 }
 
 .error-banner {
@@ -644,29 +896,141 @@ onBeforeUnmount(() => {
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
 }
 
-@media (max-width: 1100px) {
-  .bottom-bar {
-    padding: 0 16px 16px;
-    gap: 10px;
-  }
-  .users-dock {
-    padding: 12px 16px;
-  }
-  .nav-arrow {
-    display: none;
+.mobile-top-row {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .left-chat-drawer {
+    position: relative;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    height: 180px;
   }
 }
 
-@media (max-width: 900px) {
-  .users-dock {
-    flex-wrap: wrap;
-    justify-content: center;
+@media (max-width: 768px) {
+  .mobile-top-row {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: -5px;
   }
-  .launch-zone {
-    align-items: center;
+
+  .mobile-ready-btn {
+    width: auto;
+    height: auto;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: #ffffff;
+    border: 2px solid var(--ink-black);
+    box-shadow: 0 4px 0 var(--ink-black);
+    color: var(--ink-black);
+    font-weight: 900;
   }
-  .leave-btn {
+
+  .mobile-ready-btn.is-ready {
+    background: linear-gradient(180deg, #4df55d 0%, #16bf27 100%);
+    color: #fff;
+  }
+  .room-shell {
+    overflow-y: auto;
+    overflow-x: hidden;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .top-hud {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+    gap: 10px;
+  }
+
+  .action-hint {
     display: none;
+  }
+
+  .main-room-layout {
+    flex-direction: column;
+    padding: 0 16px;
+    gap: 14px;
+  }
+
+  .left-chat-drawer {
+    position: relative;
+    left: 0;
+    width: 100%;
+    height: 240px;
+    margin-top: 0;
+  }
+
+  .bottom-bar {
+    flex-direction: column;
+    padding: 10px 16px 20px;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .left-controls {
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  .pill-btn {
+    flex: 1;
+    height: 46px;
+    border-radius: 14px;
+  }
+
+  .circle-btn {
+    width: auto;
+    height: 46px;
+    padding: 0 18px;
+    border-radius: var(--r-pill);
+  }
+
+  .users-dock {
+    width: 100%;
+    min-height: auto;
+    padding: 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    background: rgba(255, 252, 245, 0.95);
+    border-radius: 24px;
+    border: 3.5px solid var(--ink-black);
+    box-shadow: 0 8px 0 rgba(18, 18, 18, 0.22);
+  }
+
+  .users-list {
+    justify-content: flex-start;
+    gap: 14px;
+  }
+
+  .launch-zone {
+    width: 100%;
+    margin-top: 6px;
+    align-items: stretch;
+  }
+
+  .launch-btn {
+    width: 100%;
+    padding: 14px;
+    border-radius: 16px;
+    font-size: 15px;
+  }
+
+  .launch-sub {
+    text-align: center;
+  }
+
+  .leave-btn {
+    width: 100%;
   }
 }
 </style>

@@ -25,7 +25,7 @@ func TestSanitizeName(t *testing.T) {
 
 func TestJoinAndCapacity(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 2, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 2, false, time.Now)
 
 	state, err := r.Join("p2", "Боря")
 	if err != nil {
@@ -51,7 +51,7 @@ func TestJoinAndCapacity(t *testing.T) {
 
 func TestChangeGameOnlyHostAndResetsReady(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	_, _ = r.Join("p2", "Боря")
 	_, _ = r.SetReady("p1", "r1", true)
 	_, _ = r.SetReady("p2", "r2", true)
@@ -85,7 +85,7 @@ func TestChangeGameOnlyHostAndResetsReady(t *testing.T) {
 
 func TestReadyIdempotency(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 
 	first, err := r.SetReady("p1", "cmd-ready", true)
 	if err != nil {
@@ -119,7 +119,7 @@ func TestReadyIdempotency(t *testing.T) {
 
 func TestLaunchRulesAndIdempotency(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	_, _ = r.Join("p2", "Боря")
 	r.mu.Lock()
 	r.gameID = "dark-lands"
@@ -164,7 +164,7 @@ func TestLaunchRulesAndIdempotency(t *testing.T) {
 
 func TestHostTransferOnDisconnect(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	_, _ = r.Join("p2", "Боря")
 
 	_, _, _, _, cancelHost, err := r.Subscribe("p1", 0)
@@ -208,7 +208,7 @@ func TestHostTransferOnDisconnect(t *testing.T) {
 
 func TestChangeGameClearsLaunch(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	_, _ = r.Join("p2", "Боря")
 
 	initial := r.Snapshot().Version
@@ -243,7 +243,7 @@ func TestChangeGameClearsLaunch(t *testing.T) {
 
 func TestReplayWindow(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 
 	for i := 0; i < 300; i++ {
 		_, err := r.SetReady("p1", "cmd-"+string(rune('A'+i%26))+"-"+itoa(i), i%2 == 0)
@@ -280,7 +280,7 @@ func TestReplayWindow(t *testing.T) {
 
 func TestLeaveLastParticipant(t *testing.T) {
 	t.Parallel()
-	r := newRoom("TESTCODE", "p1", "Аня", 8, time.Now)
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	empty, err := r.Leave("p1")
 	if err != nil {
 		t.Fatal(err)
