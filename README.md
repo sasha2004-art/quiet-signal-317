@@ -1,135 +1,144 @@
-# room
+# Quiet Signal — Совместный запуск Яндекс Игр (Frutiger Metro)
 
 [![ci](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml/badge.svg)](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml)
 
-Проект для хакатона (11.12.2026). Трек 1 «Социальные механики»: комната, из которой друзья
-синхронно запускают одну игру из каталога Яндекс Игр.
+Веб-платформа совместного запуска игр Яндекс Игр для друзей с полноценной синхронизацией состояния, встроенным оверлеем, чатом, Discord-like игровыми таймерами, персистентностью в SQLite и адаптивным **Frutiger Metro** дизайном.
 
-**Демо:** https://room.contestprod.ru · **Версия:** v0.5.0
+**Публичное демо:** https://room.contestprod.ru
 
-## Документация
+---
 
-- [PRD](docs/planning/01-prd.md)
-- [TRD](docs/planning/02-trd.md)
-- [User Flow](docs/planning/03-user-flow.md)
-- [Database Design](docs/planning/04-database-design.md)
-- [Design System](docs/planning/05-design-system.md)
-- [План задач](docs/planning/06-tasks.md)
-- [Coding Conventions](docs/planning/07-coding-convention.md)
-- [Roadmap 18 часов](docs/planning/08-roadmap.md)
-- **[UI Reference — макет «Frutiger Metro»](docs/design/ui-reference.md)**
-- [Демо-сценарий на 3–5 минут](docs/demo.md)
-- [Скрипт проверки идемпотентности](scripts/verify.sh)
-- [Правила для агентов](AGENTS.md)
+## Архитектура и Механизмы Синхронизации
+
+### 1. Идемпотентность команд (`commandId` & LRU-Cache)
+- Каждая мутирующая команда (смена игры, готовность, запуск игры, отправка сообщения, обновление таймера) передаёт уникальный идентификатор `commandId` (UUID v4 / crypto ID).
+- Внутри структуры `Participant` на сервере поддерживается потокобезопасный **LRU-кэш команд** (`commandLRU`, 64 элемента на участника) с фиксацией ответов (`CommandResult`: `Seq`, `Version`, `Data`).
+- Если клиент отправляет дублирующий запрос с уже выполненным `commandId` (например, при повторном клике или сетевом ретрае):
+  - Сервер **не выполняет** повторную мутацию состояния (версия `version` и порядковый номер лога `seq` не инкрементируются).
+  - Сервер мгновенно отдаёт сохранённый результат `CommandResult`.
+  - В журнал событий комнаты пишется событие `duplicate_ignored` без трансляции подписчикам (`broadcast = false`).
+
+### 2. Оптимистическая блокировка (`expectedVersion`)
+- Каждая команда передает текущую известную клиенту версию комнаты `expectedVersion`.
+- Все изменения состояния комнаты выполняются атомарно под внутренним мьютексом `r.mu`.
+- В случае рассинхронизации (версия на сервере отличается от `expectedVersion`) команда отклоняется с ошибкой `ErrStaleVersion` (HTTP `409 Conflict`), и клиенту передаётся актуальный `snapshot` комнаты.
+
+### 3. Доставка событий и догон журнала (SSE Hub & Ring Buffer)
+- События комнаты логируются в кольцевой буфер `events` (256 элементов) с монотонным номером `seq`.
+- При разрыве связи или F5 клиент подключается к `/api/rooms/{code}/events` с заголовком `Last-Event-ID` (или `?lastEventId=N`).
+- Функция `replayLocked(after)` догоняет пропущенный хвост событий. В случае сильного отставания выдаётся полный `snapshot` с флагом `reset = true`.
+
+### 4. Хранение данных в SQLite (`modernc.org/sqlite`)
+- Проект использует встронную CGO-free БД SQLite (`./data/quiet_signal.db`).
+- Таблицы:
+  - `users`: учетные записи, хэши паролей (SHA-256), имена;
+  - `sessions`: авторизационные cookies (`session_token`);
+  - `rooms`: постоянные комнаты (`is_persistent = 1`), создатель, текущая игра;
+  - `user_game_times`: индивидуальные счетчики игрового времени по каждой конкретной игре;
+  - `invites`: история и статус приглашений в комнаты.
+
+---
+
+## Ключевые Возможности Проекта
+
+### 🎮 Встроенный Metro-оверлей игры (`GameIframeModal.vue`)
+- Запуск игры открывает качественный полноэкранный оверлей прямо в приложении для всех участников лобби.
+- Оверлей оснащен кнопками управления `⏸ ПАУЗА / ▶ ВОЗОБНОВИТЬ`, живым таймером `⏱️`, кнопками `↗ В НОВОЙ ВКЛАДКЕ` и `✖ ВЫЙТИ ИЗ ИГРЫ`.
+
+### ⏱️ Персональные таймеры по каждой игре (`gameTimes`)
+- Время в игре отсчитывается отдельно для каждой уникальной игры из каталога (`gameTimes[gameId]`).
+- При нажатии «Выйти» из комнаты или потере сети секунды **не теряются** и сохраняются в SQLite.
+- При смене игры хостом счетчик времени автоматически переключается на наигранные секунды в новой игре.
+
+### 💾 Постоянные комнаты (Persistent Rooms)
+- При создании комнаты можно выбрать флаг `💾 Постоянная комната (с сохранением прогресса)`.
+- Постоянные комнаты никогда не удаляются сборщиком мусора `Manager.GC()` и сохраняются в SQLite.
+- В постоянных комнатах роль хоста зафиксирована за создателем (`originalHostPID`) и не передается гостям при его выходе.
+
+### 💬 Чат лобби и адресные SSE-инвайты
+- Чат лобби `ChatPanel.vue` расположен слева от 3D карусели и сохраняет историю сообщений.
+- Глобальный событийно-ориентированный канал `/api/user/events` моментально доставляет приглашения в игру.
+- Полноэкранный попап `InviteNotificationModal.vue` отображает приглашение на любом экране приложения с кнопками *«Принять и войти»* или *«Отклонить»*.
+- Статусы игроков: `ГОТОВ`, `В СЕТИ`, `В ИГРУ`, `В ДРУГОЙ КОМНАТЕ`, `НЕТ СВЯЗИ`.
+
+### 📱 Мобильная адаптивность в стиле `@mobile.html`
+- Карусель игр `GameDeck.vue` поддерживает свайп-жесты пальцем (`touchstart`, `touchmove`, `touchend`).
+- Адаптивная верстка на экранах `<= 768px` перестраивает элементы дока `users-dock`, кнопки управления и панели в удобный мобильный интерфейс.
+
+---
 
 ## Требования
 
-| | Версия |
+| Инструмент | Минимальная версия |
 |---|---|
-| Go | 1.23+ |
-| Node.js | 22 LTS |
-| pnpm | 12.15.0 (`web/package.json` → `packageManager`) |
-| Браузер | Chrome 140+ / Яндекс Браузер 25+ |
+| **Go** | 1.23+ |
+| **Node.js** | 22 LTS |
+| **pnpm** | 12.15.0 |
+| **Браузер** | Chrome / Yandex Browser / Safari / Firefox |
 
-## Запуск
+---
+
+## Быстрый запуск
 
 ```bash
-cp .env.example .env        # значения по умолчанию; секреты не коммитим
-make build                  # frontend + Go-бинарник со встроенной статикой
-make run                    # http://127.0.0.1:8080
+cp .env.example .env        # Скопировать конфигурацию
+make build                  # Сборка Vue frontend + Go бинарника со статики
+make run                    # Запуск сервера на 127.0.0.1:8080
 ```
 
-Проверка:
+Проверка состояния сервера:
 
 ```bash
 curl -s http://127.0.0.1:8080/api/healthz
-# {"ok":true,"uptimeSec":...,"rooms":0,"streams":0}
+# {"ok":true,"uptimeSec":...,"rooms":1,"streams":0}
 ```
 
-Фронт с hot-reload (второй терминал):
+Запуск режима разработки фронтенда с Hot-Reload (второй терминал):
 
 ```bash
-./bin/room                 # API на :8080
-pnpm --dir web dev         # http://127.0.0.1:5173, /api проксируется на :8080
+./bin/room                 # Запуск API на :8080
+pnpm --dir web dev         # Vite dev server на :5173 (проксирует /api на :8080)
 ```
 
-Тесты:
+Запуск тестов:
 
 ```bash
-make test                  # go vet ./... && go test -race ./...
-make e2e                   # Playwright: 2 контекста + offline
-pnpm --dir web build       # typecheck + Vite
+make test                  # Проверка кодовой базы Go: go vet ./... && go test -race ./...
+make e2e                   # Интеграционные E2E тесты Playwright
+pnpm --dir web build       # Проверка типов TypeScript + Vite build
 ```
 
-Проверка идемпотентности на живом стенде:
+Проверка идемпотентности:
 
 ```bash
 ./scripts/verify.sh
-BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 ```
 
-## UI
+---
 
-Актуальный интерфейс — «Frutiger Metro»: жёлтый фон, чёрные обводки, карусель игр, нижний док
-участников. Работает на реальном API/SSE, без локального состояния и фейковых участников.
+## Обзор API Эндпоинтов
 
-- визуальный референс: [`docs/design/ui-reference.md`](docs/design/ui-reference.md);
-- скриншоты: [`home.png`](docs/design/home.png), [`room.png`](docs/design/room.png),
-  [`v03-public.png`](docs/design/v03-public.png);
-- прототип до переписывания: git-тег **`ui-prototype-20261212`**.
-
-Реализовано: create/join, host-only выбор игры, ready/lost, launch + CTA, host transfer,
-журнал событий, F5 auto-rejoin, offline→online, бейдж ХОСТ, сброс launch при смене игры.
-
-## API
-
-| Метод | Путь | Назначение |
+| Метод | Эндпоинт | Описание |
 |---|---|---|
-| `POST` | `/api/rooms` | создать комнату |
-| `POST` | `/api/rooms/{code}/join` | войти/переподключиться |
-| `GET` | `/api/rooms/{code}` | snapshot |
-| `GET` | `/api/rooms/{code}/events` | SSE (`Last-Event-ID` / `?lastEventId=`) |
-| `POST` | `/api/rooms/{code}/game` | смена игры (host) |
-| `POST` | `/api/rooms/{code}/ready` | ready |
-| `POST` | `/api/rooms/{code}/launch` | запуск (host) |
-| `POST` | `/api/rooms/{code}/leave` | выход |
-| `GET` | `/api/rooms/{code}/log` | журнал |
-| `GET` | `/api/catalog` | 3 игры |
-| `GET` | `/api/healthz` | rooms/streams/uptime |
-
-Что уже работает: создание/вход по ссылке, выбор игры хостом, ready, запуск, инвайт, журнал событий,
-восстановление SSE после F5/reconnect, отображение `lost`/`connected`.
-
-## CI
-
-На каждый PR и push в `main`:
-
-- `backend`: `go vet`, `go test -race`, `go build`;
-- `frontend`: `pnpm install --frozen-lockfile`, `pnpm build` (typecheck + Vite),
-  Playwright e2e (2 контекста + offline).
-
-Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
-
-## Деплой
-
-Merge в `main` → `.github/workflows/deploy.yml` → CI → сборка фронта и статического бинарника →
-`rsync` на VPS → `sudo /usr/local/bin/room-deploy` (атомарная подмена + healthcheck + rollback) →
-smoke-тест `https://room.contestprod.ru/api/healthz`.
-
-Конфигурация сервера хранится в [`deploy/`](deploy/): Caddyfile, systemd unit, скрипт активации.
-Runbook первичной настройки/восстановления — [`deploy/README.md`](deploy/README.md).
-Секреты GitHub: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`; variable `ROOM_DOMAIN`.
-
-**Ограничение:** деплой перезапускает сервис, комнаты в памяти теряются. Не деплоить во время демо;
-за 60 минут до защиты — freeze `main`.
-
-## Ограничения v0.5
-
-- Состояние комнат — в памяти процесса: рестарт сервера/деплой их теряет.
-- Одна нода, без Redis и горизонтального масштабирования.
-- Yandex ID, персистентность и 3+ UI — в roadmap.
-- Admin mode, кик и форс-старт из прототипа в MVP не входят.
-- `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` не реализованы; `/log` без проверки членства;
-  `leave` без идемпотентности.
-- Caddyfile/systemd/`room-deploy` устанавливаются вручную; workflow деплоит только бинарник.
-- Нет fallback-видео и e2e на room_full/404/host-disconnect.
+| `POST` | `/api/auth/register` | Регистрация нового пользователя |
+| `POST` | `/api/auth/login` | Вход пользователя (выдача `session_token`) |
+| `GET` | `/api/auth/me` | Получение профиля текущей сессии |
+| `POST` | `/api/auth/logout` | Выход из системы |
+| `GET` | `/api/users` | Список зарегистрированных пользователей и их статусы |
+| `GET` | `/api/invites/pending` | Список нераспределенных инвайтов текущего пользователя |
+| `GET` | `/api/user/events` | Глобальный SSE поток персональных событий пользователя |
+| `POST` | `/api/rooms` | Создание комнаты (обычной или постоянной) |
+| `POST` | `/api/rooms/{code}/join` | Вход / реконнект в комнату |
+| `GET` | `/api/rooms/{code}` | Снапшот комнаты |
+| `GET` | `/api/rooms/{code}/events` | Поток событий комнаты SSE (`Last-Event-ID`) |
+| `POST` | `/api/rooms/{code}/game` | Смена активной игры (только хост) |
+| `POST` | `/api/rooms/{code}/ready` | Переключение готовности |
+| `POST` | `/api/rooms/{code}/launch` | Запуск игры |
+| `POST` | `/api/rooms/{code}/chat` | Отправка сообщения в чат комнаты |
+| `POST` | `/api/rooms/{code}/in-game` | Переключение состояния оверлея игры (inGame: true/false) |
+| `POST` | `/api/rooms/{code}/game-time` | Инкремент наигранных секунд |
+| `POST` | `/api/rooms/{code}/invite` | Приглашение пользователя в комнату |
+| `POST` | `/api/rooms/{code}/leave` | Выход из комнаты |
+| `GET` | `/api/catalog` | Список игр каталога |
+| `POST` | `/api/catalog/add` | Добавление игры из Яндекс Игр с автопарсингом OpenGraph |
+| `GET` | `/api/healthz` | Метрики состояния сервера |
