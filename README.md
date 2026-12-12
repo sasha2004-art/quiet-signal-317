@@ -18,6 +18,8 @@
 - [Coding Conventions](docs/planning/07-coding-convention.md)
 - [Roadmap 18 часов](docs/planning/08-roadmap.md)
 - **[UI Reference — макет «Frutiger Metro»](docs/design/ui-reference.md)**
+- [Демо-сценарий на 3–5 минут](docs/demo.md)
+- [Скрипт проверки идемпотентности](scripts/verify.sh)
 - [Правила для агентов](AGENTS.md)
 
 ## Требования
@@ -55,7 +57,15 @@ pnpm --dir web dev         # http://127.0.0.1:5173, /api проксируетс�
 
 ```bash
 make test                  # go vet ./... && go test -race ./...
+make e2e                   # Playwright: 2 контекста + offline
 pnpm --dir web build       # typecheck + Vite
+```
+
+Проверка идемпотентности на живом стенде:
+
+```bash
+./scripts/verify.sh
+BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 ```
 
 ## UI
@@ -76,7 +86,8 @@ pnpm --dir web build       # typecheck + Vite
 На каждый PR и push в `main`:
 
 - `backend`: `go vet`, `go test -race`, `go build`;
-- `frontend`: `pnpm install --frozen-lockfile`, `pnpm build` (typecheck + Vite).
+- `frontend`: `pnpm install --frozen-lockfile`, `pnpm build` (typecheck + Vite),
+  Playwright e2e (2 контекста + offline).
 
 Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
 

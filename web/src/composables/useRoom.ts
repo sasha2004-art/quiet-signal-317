@@ -83,6 +83,7 @@ export function useRoom(initial: Snapshot) {
   let source: EventSource | null = null;
   let offlineAt: number | null = null;
   let pendingRecovery = false;
+  let recoveryTimer: number | undefined;
 
   const self = computed(() => room.value.participants.find((p) => p.pid === you.value.pid));
   const isHost = computed(() => room.value.hostPid === you.value.pid);
@@ -136,25 +137,28 @@ export function useRoom(initial: Snapshot) {
     }
   }
 
+  function markRecovered() {
+    if (!pendingRecovery || offlineAt === null) return;
+    recoveryMs.value = Math.max(0, Math.round(performance.now() - offlineAt));
+    pendingRecovery = false;
+    offlineAt = null;
+    window.clearTimeout(recoveryTimer);
+    recoveryTimer = window.setTimeout(() => {
+      recoveryMs.value = null;
+    }, 3000);
+  }
+
   function applySnapshot(snapshot: Snapshot) {
     room.value = snapshot.room;
     you.value = snapshot.you;
     games.value = snapshot.games;
     seq.value = snapshot.seq;
-    if (pendingRecovery && offlineAt !== null) {
-      recoveryMs.value = Math.max(0, Math.round(performance.now() - offlineAt));
-      pendingRecovery = false;
-      offlineAt = null;
-    }
+    markRecovered();
   }
 
   function applyEvent(ev: RoomEvent) {
     if (ev.seq <= seq.value) return;
-    if (pendingRecovery && offlineAt !== null) {
-      recoveryMs.value = Math.max(0, Math.round(performance.now() - offlineAt));
-      pendingRecovery = false;
-      offlineAt = null;
-    }
+    markRecovered();
     seq.value = ev.seq;
     const payload = ev.payload as Record<string, unknown> | undefined;
 
@@ -259,6 +263,17 @@ export function useRoom(initial: Snapshot) {
     }
   }
 
+  function onOffline() {
+    if (offlineAt === null) offlineAt = performance.now();
+    closeSource();
+    connection.value = "lost";
+  }
+
+  function onOnline() {
+    connection.value = "reconnecting";
+    connect(seq.value);
+  }
+
   function connect(after: number) {
     closeSource();
     const url = `/api/rooms/${encodeURIComponent(room.value.code)}/events${
@@ -271,6 +286,7 @@ export function useRoom(initial: Snapshot) {
       if (connection.value !== "connected") {
         pendingRecovery = true;
         connection.value = "connected";
+        markRecovered();
       }
     });
     es.addEventListener("error", () => {
@@ -333,9 +349,16 @@ export function useRoom(initial: Snapshot) {
     connect(seq.value);
   }
 
+  window.addEventListener("offline", onOffline);
+  window.addEventListener("online", onOnline);
   connect(initial.seq);
 
-  onBeforeUnmount(closeSource);
+  onBeforeUnmount(() => {
+    closeSource();
+    window.clearTimeout(recoveryTimer);
+    window.removeEventListener("offline", onOffline);
+    window.removeEventListener("online", onOnline);
+  });
 
   return {
     room,

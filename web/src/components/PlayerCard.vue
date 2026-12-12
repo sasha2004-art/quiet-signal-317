@@ -25,7 +25,12 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
 </script>
 
 <template>
-  <div class="user-frame" :class="`status-${status}`" :aria-label="`${participant.name}: ${statusLabel}`">
+  <div
+    class="user-frame"
+    :class="`status-${status}`"
+    :data-testid="`participant-${participant.pid}`"
+    :aria-label="`${participant.name}: ${statusLabel}`"
+  >
     <span class="user-status-pill">{{ statusLabel }}</span>
     <div class="user-inner">
       <PlayerAvatar :avatar="avatar" />

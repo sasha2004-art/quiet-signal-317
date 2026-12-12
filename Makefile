@@ -9,12 +9,13 @@ BIN       ?= bin/room
 WEB_DIR   ?= web
 EMBED_DIR ?= internal/httpapi/dist
 
-.PHONY: help build web build-go run test vet fmt clean
+.PHONY: help build web build-go run test vet fmt clean e2e e2e-install
 
 help:
 	@echo "make build   — собрать фронт и Go-бинарник"
 	@echo "make run     — сборка и запуск на \$${ADDR:-127.0.0.1:8080}"
 	@echo "make test    — go vet + go test -race"
+	@echo "make e2e     — Playwright (2 контекста + offline)"
 	@echo "make web     — pnpm install + build + копирование в embed"
 	@echo "make clean   — удалить bin/, web/dist"
 
@@ -35,6 +36,12 @@ run: build
 
 test: vet
 	$(GO) test -race ./...
+
+e2e-install:
+	$(PNPM) --dir $(WEB_DIR) exec playwright install chromium
+
+e2e: e2e-install
+	$(PNPM) --dir $(WEB_DIR) exec playwright test
 
 vet:
 	$(GO) vet ./...

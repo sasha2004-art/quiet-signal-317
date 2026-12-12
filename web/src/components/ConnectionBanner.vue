@@ -12,6 +12,7 @@ defineProps<{
     v-if="state !== 'connected'"
     class="banner"
     :class="state"
+    data-testid="connection-banner"
     role="status"
     aria-live="assertive"
   >
@@ -20,7 +21,7 @@ defineProps<{
     <span v-else>Соединение потеряно. Переподключаемся…</span>
   </div>
 
-  <div v-else-if="recoveryMs !== null" class="banner recovered" role="status" aria-live="polite">
+  <div v-else-if="recoveryMs !== null" class="banner recovered" data-testid="connection-banner" role="status" aria-live="polite">
     Восстановлено за {{ recoveryMs }} мс
   </div>
 </template>
