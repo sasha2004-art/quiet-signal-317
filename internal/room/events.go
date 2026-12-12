@@ -86,7 +86,7 @@ func (r *Room) broadcastLocked(ev Event) {
 // reset=true означает, что клиент не догонит журнал и должен получить снапшот.
 // Вызывать только под r.mu.
 func (r *Room) replayLocked(after int64) ([]Event, bool) {
-	if after < 0 || after > r.seq {
+	if after <= 0 || after > r.seq {
 		return nil, true
 	}
 	if len(r.events) == 0 {

@@ -1,0 +1,36 @@
+package httpapi
+
+import (
+	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
+)
+
+type meDTO struct {
+	PID string `json:"pid"`
+}
+
+type snapshotDTO struct {
+	Room  room.State     `json:"room"`
+	You   meDTO          `json:"you"`
+	Games []catalog.Game `json:"games"`
+	Seq   int64          `json:"seq"`
+}
+
+type snapshotEventDTO struct {
+	Room  room.State     `json:"room"`
+	You   meDTO          `json:"you"`
+	Games []catalog.Game `json:"games"`
+	Seq   int64          `json:"seq"`
+	Reset bool           `json:"reset"`
+}
+
+type errorBody struct {
+	Code     string       `json:"code"`
+	Message  string       `json:"message"`
+	Details  any          `json:"details,omitempty"`
+	Snapshot *snapshotDTO `json:"snapshot,omitempty"`
+}
+
+type errorEnvelope struct {
+	Error errorBody `json:"error"`
+}

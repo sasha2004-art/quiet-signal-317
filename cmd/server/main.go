@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
 	"github.com/sasha2004-art/quiet-signal-317/internal/httpapi"
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
 func main() {
@@ -22,24 +25,51 @@ func main() {
 	}))
 	slog.SetDefault(logger)
 
+	cat, err := catalog.New()
+	if err != nil {
+		logger.Error("catalog.load", "err", err)
+		os.Exit(1)
+	}
+	mgr := room.NewManager(parseDuration(env("ROOM_TTL", "6h"), 6*time.Hour), envInt("MAX_PARTICIPANTS", 8))
+
+	cfg := httpapi.Config{
+		AllowedOrigins: splitCSV(env("ALLOWED_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080")),
+		CookieSecure:   envBool("COOKIE_SECURE", false),
+		RateLimitRPS:   envInt("RATE_LIMIT_RPS", 20),
+	}
+
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.NewRouter(),
+		Handler:           httpapi.NewRouter(mgr, cat, cfg),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// SSE — долгоживущий ответ; глобальный WriteTimeout рвёт поток.
-		// Вместо него ставим дедлайн на каждый кадр в SSE-хендлере.
 		WriteTimeout: 0,
 	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		ticker := time.NewTicker(10 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if n := mgr.GC(); n > 0 {
+					logger.Info("gc.rooms", "removed", n)
+				}
+			}
+		}
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info("server.start", "addr", addr)
 		errCh <- srv.ListenAndServe()
 	}()
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	select {
 	case <-ctx.Done():
@@ -64,6 +94,49 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	raw := env(key, "")
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+func envBool(key string, fallback bool) bool {
+	raw := env(key, "")
+	if raw == "" {
+		return fallback
+	}
+	b, err := strconv.ParseBool(raw)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
+func parseDuration(raw string, fallback time.Duration) time.Duration {
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
+}
+
+func splitCSV(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func parseLevel(s string) slog.Level {

@@ -1,42 +1,39 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+
+	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
 // NewRouter собирает маршруты приложения.
-//
-// Правила:
-//   - /api/* обслуживается только API-хендлерами (никакого SPA-fallback);
-//   - всё остальное — статика SPA.
-func NewRouter() http.Handler {
-	mux := http.NewServeMux()
+func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler {
+	api := NewAPI(mgr, cat, cfg)
 
-	mux.HandleFunc("GET /api/healthz", handleHealth)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/rooms", api.createRoom)
+	mux.HandleFunc("POST /api/rooms/{code}/join", api.joinRoom)
+	mux.HandleFunc("GET /api/rooms/{code}", api.getRoom)
+	mux.HandleFunc("GET /api/rooms/{code}/events", api.streamEvents)
+	mux.HandleFunc("GET /api/rooms/{code}/log", api.roomLog)
+	mux.HandleFunc("POST /api/rooms/{code}/game", api.changeGame)
+	mux.HandleFunc("POST /api/rooms/{code}/ready", api.setReady)
+	mux.HandleFunc("POST /api/rooms/{code}/launch", api.launchGame)
+	mux.HandleFunc("POST /api/rooms/{code}/leave", api.leaveRoom)
+	mux.HandleFunc("GET /api/catalog", api.catalogHandler)
+	mux.HandleFunc("GET /api/healthz", api.health)
+
 	mux.HandleFunc("/api/", handleAPINotFound)
 	mux.Handle("/", spaHandler())
 
-	return recoverMiddleware(mux)
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(v); err != nil {
-		slog.Error("http.write_json", "err", err)
-	}
+	return recoverMiddleware(api.withOrigin(mux))
 }
 
 func handleAPINotFound(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotFound, map[string]any{
-		"error": map[string]string{
-			"code":    "not_found",
-			"message": "unknown api route",
-		},
-	})
+	writeAPIError(w, http.StatusNotFound, "not_found", "unknown api route", nil, nil)
 }
 
 func recoverMiddleware(next http.Handler) http.Handler {
@@ -44,12 +41,7 @@ func recoverMiddleware(next http.Handler) http.Handler {
 		defer func() {
 			if rec := recover(); rec != nil {
 				slog.Error("http.panic", "path", r.URL.Path, "panic", rec, "stack", string(debug.Stack()))
-				writeJSON(w, http.StatusInternalServerError, map[string]any{
-					"error": map[string]string{
-						"code":    "internal",
-						"message": "internal server error",
-					},
-				})
+				writeAPIError(w, http.StatusInternalServerError, "internal", "internal server error", nil, nil)
 			}
 		}()
 		next.ServeHTTP(w, r)
