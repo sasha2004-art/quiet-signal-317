@@ -148,8 +148,10 @@ PR не мержится, если хотя бы один шаг красный.
 ## 8. Текущее состояние
 
 - Репозиторий: `sasha2004-art/y_hack_11_12_2026` (private), remote настроен.
+- **Скелет и CI в `main`:** Go-сервер (`/api/healthz`, SPA-fallback, embed), Vue 3 + Vite + TS strict,
+  Makefile (`build/run/test`), workflow `ci.yml`: jobs **backend** и **frontend**.
 - Домен: `room.contestprod.ru` → `195.2.80.245` (DNS-only). HTTPS ещё не поднят.
 - `.env` — локально, `600`, в `.gitignore`; в репозитории только `.env.example`.
-- Кода ещё нет. Старт — Phase 0, задача `T0.1` (18:00).
+- Следующее: Phase 1 (домен комнаты), затем SSE-шина по контракту из `08-roadmap.md` §2.2.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

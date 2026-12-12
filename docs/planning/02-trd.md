@@ -16,8 +16,8 @@
 | Бэкенд | **Go**, только stdlib (`net/http`, `encoding/json`, `log/slog`, `embed`) | **1.23+** (`go 1.23` в `go.mod`) | Ноль сторонних зависимостей → воспроизводимость; встроенный роутер с методами и path-параметрами (1.22+); трейсы гонок через `-race` |
 | Транспорт «сервер→клиент» | **SSE** (`text/event-stream`) | HTTP/1.1 | Авто-reconnect и `Last-Event-ID` из коробки — это и есть механизм восстановления |
 | Транспорт «клиент→сервер» | **POST JSON** | — | Команды редкие (ready/game/launch), двусторонний канал не нужен |
-| Фронтенд | **Vue 3** (`<script setup>`) + **Vite** + **TypeScript** | Vue 3.5, Vite 7, TS 5.7 | Быстрый старт, реактивность без ручного DOM, strict TS |
-| Сборка фронта | Node.js **22 LTS**, `pnpm` 9 | lock-файл `pnpm-lock.yaml` | Требование брифа: lock-файл для Node |
+| Фронтенд | **Vue 3** (`<script setup>`) + **Vite** + **TypeScript** | Vue 3.5.47, Vite 8.4.2, TS 5.9.3 | Быстрый старт, реактивность без ручного DOM, strict TS |
+| Сборка фронта | Node.js **22 LTS**, `pnpm` 12 | lock-файл `web/pnpm-lock.yaml` | Требование брифа: lock-файл для Node |
 | E2E | Playwright (Chromium) | 1.49 | Два контекста + `context.setOffline(true)` |
 | Прод-контур | **Caddy 2.8+**, systemd, Ubuntu 24.04 LTS, VPS | Caddy 2.8 | Автоматический HTTPS (ACME), HTTP/2, SSE без буферизации (`flush_interval -1`) |
 | CI/CD | **GitHub Actions**, `gh` CLI | — | PR-гейты + автодеплой по merge в `main`, без ручных сборок |
