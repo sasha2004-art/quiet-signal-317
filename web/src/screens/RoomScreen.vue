@@ -67,7 +67,6 @@ const authModalOpen = ref(false);
 const inviteModalOpen = ref(false);
 const addGameModalOpen = ref(false);
 const currentUser = ref<User | null>(null);
-
 const incomingInvite = ref<{ fromName: string; roomCode: string } | null>(null);
 
 const toast = ref<string | null>(null);
@@ -215,129 +214,121 @@ onBeforeUnmount(() => {
 
     <header class="top-hud">
       <div class="hud-left">
+        <div class="brand-chip" aria-hidden="true">
+          <span class="brand-icon">Я</span>
+          <span class="brand-label">Игры</span>
+        </div>
+
         <div class="metro-badge">
           <span class="dot" />
           <span data-testid="room-code">ROOM #{{ room.code }}</span>
         </div>
 
-        <button type="button" class="pill-btn small" data-testid="invite-top" @click="copyInvite">
-          <span>ИНВАЙТ</span>
-          <span class="pill-sub">ССЫЛКА</span>
+        <button type="button" class="hud-btn" data-testid="invite-top" @click="copyInvite">
+          Скопировать ссылку
         </button>
       </div>
 
-      <div class="action-hint" aria-live="polite">{{ hint }}</div>
+      <div class="action-hint" aria-live="polite">
+        <span class="hint-dot" :class="{ ready: allReady }" />
+        <span>{{ hint }}</span>
+      </div>
 
       <div class="hud-right">
         <button
           type="button"
-          class="metro-chip-btn chat-chip"
-          :class="{ active: chatOpen }"
+          class="hud-btn"
+          :class="{ 'is-active': chatOpen }"
+          aria-label="Чат лобби"
           @click="chatOpen = !chatOpen"
         >
-          💬 ЧАТ
+          💬 <span>Чат</span>
         </button>
 
-        <button type="button" class="metro-chip-btn add-game-btn" @click="addGameModalOpen = true">
-          + ИГРА YANDEX
+        <button type="button" class="hud-btn" @click="addGameModalOpen = true">
+          + <span>Игра Яндекс</span>
         </button>
 
-        <button type="button" class="metro-chip-btn auth-chip" @click="authModalOpen = true">
-          {{ currentUser ? currentUser.name : 'ВХОД / РЕГ' }}
+        <button type="button" class="hud-btn" @click="authModalOpen = true">
+          👤 <span>{{ currentUser ? currentUser.name : "Вход" }}</span>
         </button>
 
         <button
           type="button"
-          class="settings-btn"
+          class="hud-btn"
           data-testid="log-btn"
           aria-label="Журнал событий"
           @click="logOpen = true"
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="#121212" stroke-width="2.4" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.2" />
-            <path
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83 2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
-            />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="4 17 10 11 4 5" />
+            <line x1="12" y1="19" x2="20" y2="19" />
           </svg>
+          <span>Журнал</span>
         </button>
       </div>
     </header>
 
-    <div class="main-room-layout">
-      <!-- Плавающая Metro панель чата слева (не сдвигает карусель!) -->
-      <aside v-if="chatOpen" class="left-chat-drawer">
-        <ChatPanel
-          :messages="chatMessages"
-          :current-pid="you.pid"
-          @send="sendChat"
-        />
-      </aside>
+    <aside v-if="chatOpen" class="left-chat-drawer">
+      <ChatPanel :messages="chatMessages" :current-pid="you.pid" @send="sendChat" />
+    </aside>
 
-      <!-- Центрированная зона карусели 3D GameDeck -->
-      <main class="deck-center-zone">
-        <GameDeck
-          :games="games"
-          :active-id="room.gameId"
-          :can-select="isHost && !busy"
-          @select="onSelect"
-        />
-      </main>
-    </div>
+    <GameDeck
+      :games="games"
+      :active-id="room.gameId"
+      :can-select="isHost && !busy"
+      @select="onSelect"
+    />
 
-    <!-- Заметный баннер запуска игры для всех подключенных участников -->
-    <div v-if="room.launch && activeGame" class="launched-banner" data-testid="launched-banner" role="status" aria-live="polite">
-      <span class="launch-title">🚀 ИГРА ЗАПУЩЕНА ХОСТОМ: <strong>«{{ activeGame.title }}»</strong></span>
+    <div
+      v-if="room.launch && activeGame"
+      class="launched-banner"
+      data-testid="launched-banner"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="launched-dot" />
+      <span>Игра запущена: <strong>«{{ activeGame.title }}»</strong></span>
       <span class="timer-badge">⏱️ {{ formattedTime() }}</span>
-
-      <button
-        type="button"
-        class="pause-btn"
-        @click="togglePauseGame"
-      >
-        {{ isSelfInGame ? '⏸ ПАУЗА' : '▶ ВОЗОБНОВИТЬ' }}
+      <button type="button" class="banner-btn" @click="togglePauseGame">
+        {{ isSelfInGame ? "⏸ Пауза" : "▶ Продолжить" }}
       </button>
-
-      <button
-        type="button"
-        class="open-game-link"
-        @click="onLaunch"
-      >
+      <button type="button" class="open-game-link" @click="onLaunch">
         Открыть оверлей 🎮
       </button>
     </div>
 
     <footer class="bottom-bar">
-      <div class="left-controls">
-        <button type="button" class="pill-btn user-invite-pill" data-testid="invite-user-btn" @click="inviteModalOpen = true">
-          <span>+ ИГРОК</span>
-          <span class="pill-sub">ИНВАЙТ</span>
-        </button>
-
-        <button
-          type="button"
-          class="circle-btn"
-          data-testid="ready-btn"
-          :class="{ 'is-ready': self?.ready && self?.status === 'connected' }"
-          :disabled="busy || self?.status !== 'connected'"
-          :title="`Статус: ${selfStatus}`"
-          @click="toggleReady"
-        >
-          {{ self?.ready ? "ГОТОВ" : "ГОТОВ?" }}
-        </button>
-      </div>
-
       <section class="users-dock" aria-live="polite">
-        <div class="mobile-top-row">
+        <div class="left-controls">
+          <button type="button" class="dock-btn secondary" data-testid="invite-btn" @click="copyInvite">
+            Инвайт
+          </button>
+
           <button
             type="button"
-            class="circle-btn mobile-ready-btn"
+            class="dock-btn secondary"
+            data-testid="invite-user-btn"
+            @click="inviteModalOpen = true"
+          >
+            + Игрок
+          </button>
+
+          <button
+            type="button"
+            class="dock-btn ready-toggle"
+            data-testid="ready-btn"
             :class="{ 'is-ready': self?.ready && self?.status === 'connected' }"
             :disabled="busy || self?.status !== 'connected'"
+            :title="`Статус: ${selfStatus}`"
             @click="toggleReady"
           >
-            {{ self?.ready ? "ГОТОВ" : "ГОТОВ?" }}
+            <span class="ready-indicator" />
+            <span>{{ self?.ready ? "Готов" : "Готов?" }}</span>
           </button>
         </div>
+
+        <div class="dock-divider" aria-hidden="true" />
 
         <div class="users-list">
           <PlayerCard
@@ -352,36 +343,35 @@ onBeforeUnmount(() => {
           <div
             v-for="slot in emptySlots"
             :key="`empty-${slot}`"
-            class="user-frame status-offline empty-frame"
+            class="empty-slot"
           >
-            <div class="user-inner empty-slot">
-              <svg width="30" height="30" viewBox="0 0 48 48" fill="none" stroke="#121212" stroke-width="4" stroke-linecap="round" aria-hidden="true">
-                <line x1="24" y1="12" x2="24" y2="36" />
-                <line x1="12" y1="24" x2="36" y2="24" />
-              </svg>
-              <span class="user-label">СВОБОДНО</span>
-            </div>
+            <span class="empty-plus" aria-hidden="true">+</span>
+            <span class="empty-label">Свободно</span>
           </div>
         </div>
 
-        <div class="launch-zone">
-          <button
-            type="button"
-            class="launch-btn"
-            data-testid="launch-btn"
-            :disabled="!room.launch && (!canLaunch || launching)"
-            :title="launchReason"
-            @click="onLaunch"
-          >
-            {{ room.launch ? (isSelfInGame ? "В ИГРУ 🎮" : "ОТКРЫТЬ ИГРУ 🎮") : "Запустить игру" }}
+        <div class="dock-divider" aria-hidden="true" />
+
+        <div class="right-controls">
+          <div class="launch-zone">
+            <button
+              type="button"
+              class="launch-btn"
+              data-testid="launch-btn"
+              :disabled="!room.launch && (!canLaunch || launching)"
+              :title="launchReason"
+              @click="onLaunch"
+            >
+              {{ room.launch ? (isSelfInGame ? "В игру 🎮" : "Открыть игру 🎮") : "Запустить игру" }}
+            </button>
+            <span class="launch-sub">{{ room.launch ? (isSelfInGame ? "Игра задействована" : "Нажмите для входа в игру") : launchReason }}</span>
+          </div>
+
+          <button type="button" class="leave-btn" title="Выйти из комнаты" @click="onLeave">
+            Выйти
           </button>
-          <span class="launch-sub">{{ room.launch ? (isSelfInGame ? "Игра задействована" : "Нажмите для входа в игру") : launchReason }}</span>
         </div>
       </section>
-
-      <button type="button" class="leave-btn" title="Выйти из комнаты" @click="onLeave">
-        Выйти
-      </button>
     </footer>
 
     <GameIframeModal
@@ -443,11 +433,14 @@ onBeforeUnmount(() => {
 .top-hud {
   position: relative;
   z-index: 35;
+  height: 58px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 14px;
-  padding: 14px 28px 0;
+  padding: 0 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
 .hud-left,
@@ -457,580 +450,438 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 
+.brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+}
+
+.brand-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
 .metro-badge {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  background: var(--ink-black);
-  color: #fff;
-  padding: 8px 16px;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 5px 12px;
   border-radius: var(--r-pill);
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.22);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: 0.03em;
 }
 
 .metro-badge .dot {
-  width: 10px;
-  height: 10px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--game-accent);
-  box-shadow: 0 0 10px var(--game-accent);
 }
 
-.action-hint {
-  background: rgba(255, 255, 255, 0.94);
-  border: 2.5px solid var(--ink-black);
-  border-radius: var(--r-pill);
-  padding: 7px 18px;
-  font-weight: 800;
-  font-size: 13px;
-  box-shadow: 4px 4px 0 var(--ink-black);
-}
-
-.metro-chip-btn {
-  background: #ffffff;
-  color: var(--ink-black);
-  border: 2.5px solid var(--ink-black);
-  border-radius: var(--r-pill);
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  box-shadow: 0 4px 0 var(--ink-black);
-  transition: transform 0.2s, background 0.2s;
-}
-
-.metro-chip-btn:hover {
-  transform: translateY(-2px);
-  background: #ffe853;
-}
-
-.chat-chip.active {
-  background: #ffe853;
-}
-
-.add-game-btn {
-  background: #3df24f;
-  color: #000;
-}
-
-.auth-chip {
-  background: #00e5ff;
-}
-
-.main-room-layout {
-  position: relative;
-  flex: 1;
-  display: flex;
+.hud-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 0;
+  gap: 6px;
+  transition:
+    background 0.16s var(--ease-out),
+    color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out);
+}
+
+.hud-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.hud-btn.is-active {
+  background: var(--accent-soft);
+  border-color: rgba(255, 208, 13, 0.6);
+  color: var(--text);
 }
 
 .left-chat-drawer {
-  position: absolute;
-  left: 28px;
-  top: 10px;
-  bottom: 10px;
-  width: 310px;
-  z-index: 40;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  position: fixed;
+  left: 16px;
+  top: 72px;
+  bottom: 100px;
+  width: 300px;
+  z-index: 28;
+  display: flex;
+  min-height: 0;
 }
 
-.deck-center-zone {
+.left-chat-drawer > * {
   width: 100%;
   height: 100%;
-  display: flex;
+}
+
+.action-hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: 5px 14px;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.hint-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hint-dot.ready {
+  background: var(--ready);
 }
 
 .bottom-bar {
   position: relative;
   z-index: 25;
   display: flex;
+  justify-content: center;
+  padding: 0 24px 20px;
+  width: 100%;
+}
+
+.users-dock {
+  width: min(1060px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-dock);
+  padding: 12px 16px;
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
-  padding: 0 36px 20px;
-  width: 100%;
+  gap: 14px;
+  box-shadow: var(--shadow-lg);
 }
 
 .left-controls {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
-.pill-btn {
-  width: 98px;
-  height: 54px;
-  border-radius: var(--r-pill);
-  background: linear-gradient(180deg, #fff 0%, #eceef2 100%);
-  border: 3px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--ink-black),
-    inset 0 3px 0 #fff;
-  font-weight: 900;
-  font-size: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.1;
-  transition:
-    transform 0.3s var(--spring-bounce),
-    box-shadow 0.2s ease,
-    background 0.2s ease;
+.dock-divider {
+  width: 1px;
+  height: 40px;
+  background: var(--border);
+  flex-shrink: 0;
 }
 
-.user-invite-pill {
-  background: linear-gradient(180deg, #ffe853 0%, #ffb800 100%);
-}
-
-.pill-btn.small {
-  width: 88px;
+.dock-btn {
   height: 42px;
-}
-
-.pill-sub {
-  font-size: 9px;
-  opacity: 0.75;
-}
-
-.pill-btn:hover {
-  transform: translateY(-3px) scale(1.05);
-  box-shadow:
-    0 9px 0 var(--ink-black),
-    inset 0 3px 0 #fff;
-}
-
-.circle-btn {
-  width: 70px;
-  height: 70px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #fff 0%, #e5e8ef 100%);
-  border: 3px solid var(--ink-black);
-  box-shadow:
-    0 7px 0 var(--ink-black),
-    inset 0 4px 0 #fff;
-  display: flex;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-weight: 900;
-  font-size: 11px;
-  text-transform: uppercase;
+  gap: 7px;
   transition:
-    transform 0.32s var(--spring-bounce),
-    box-shadow 0.2s ease,
-    background 0.25s ease;
+    background 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    transform 0.12s var(--ease-out);
 }
 
-.circle-btn:hover:not(:disabled) {
-  transform: translateY(-5px) scale(1.09);
-  box-shadow:
-    0 11px 0 var(--ink-black),
-    inset 0 4px 0 #fff;
+.dock-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: rgba(45, 45, 47, 0.22);
 }
 
-.circle-btn.is-ready {
-  background: linear-gradient(180deg, #4df55d 0%, #16bf27 100%);
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+.dock-btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
-.circle-btn:disabled {
-  opacity: 0.6;
+.dock-btn:disabled {
+  opacity: 0.5;
 }
 
-.users-dock {
-  flex: 1;
-  max-width: 1040px;
-  min-height: 140px;
-  background: var(--surface);
-  backdrop-filter: blur(8px);
-  border: 3.5px solid var(--ink-black);
-  border-radius: var(--r-dock);
-  padding: 14px 24px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  box-shadow:
-    0 10px 0 rgba(18, 18, 18, 0.22),
-    inset 0 4px 0 rgba(255, 255, 255, 0.9);
+.ready-toggle .ready-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
+  transition: background 0.16s var(--ease-out);
+}
+
+.ready-toggle.is-ready {
+  background: var(--ready-bg);
+  border-color: rgba(31, 200, 82, 0.45);
+  color: var(--ready-dark);
+}
+
+.ready-toggle.is-ready .ready-indicator {
+  background: var(--ready);
+  box-shadow: 0 0 0 3px rgba(31, 200, 82, 0.18);
 }
 
 .users-list {
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 18px;
+  justify-content: center;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
-.user-frame.status-offline.empty-frame {
-  width: 116px;
-  height: 116px;
-  border-radius: 22px;
-  padding: 8px;
-  background: linear-gradient(180deg, #d2d5db 0%, var(--lost) 100%);
-  border: 2.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--lost-dark),
-    0 9px 0 var(--ink-black),
-    inset 0 3px 2px rgba(255, 255, 255, 0.65);
-}
-
-.user-inner {
-  width: 100%;
-  height: 100%;
+.empty-slot {
+  min-width: 136px;
+  height: 62px;
   border-radius: 14px;
-  border: 2px solid var(--ink-black);
-  background: linear-gradient(160deg, #cfd1d8 0%, #a9acb8 100%);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--faint);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
+  padding: 0 12px;
 }
 
-.user-label {
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: var(--ink-black);
-  text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.86);
-  border: 1.5px solid var(--ink-black);
-  padding: 1px 7px;
-  border-radius: 8px;
+.empty-plus {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.empty-label {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.right-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .launch-zone {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 3px;
 }
 
 .launch-btn {
-  background: linear-gradient(180deg, var(--game-accent) 0%, #121212 195%);
-  color: #fff;
-  border: 3px solid var(--ink-black);
-  border-radius: 20px;
-  padding: 14px 24px;
-  font-size: 15px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  text-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.55);
-  box-shadow:
-    0 6px 0 var(--ink-black),
-    inset 0 3px 0 rgba(255, 255, 255, 0.5);
+  height: 42px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0 18px;
+  font-size: 13.5px;
+  font-weight: 500;
   transition:
-    transform 0.3s var(--spring-bounce),
-    box-shadow 0.2s ease,
-    opacity 0.2s ease,
-    background 0.4s ease;
+    background 0.16s var(--ease-out),
+    transform 0.12s var(--ease-out),
+    opacity 0.16s var(--ease-out);
 }
 
 .launch-btn:not(:disabled):hover {
-  transform: translateY(-4px) scale(1.05);
-  box-shadow:
-    0 10px 0 var(--ink-black),
-    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+  background: var(--accent-hover);
+}
+
+.launch-btn:not(:disabled):active {
+  transform: scale(0.985);
 }
 
 .launch-btn:disabled {
-  background: linear-gradient(180deg, #b5b8bf 0%, #8f939c 100%);
-  opacity: 0.85;
-  text-shadow: none;
+  background: var(--surface-3);
+  color: var(--faint);
+  border-color: transparent;
 }
 
 .launch-sub {
-  font-size: 11px;
-  font-weight: 800;
-  color: #333;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--faint);
 }
 
 .leave-btn {
-  flex-shrink: 0;
-  background: #fff;
-  color: #d90429;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 10px 14px;
-  font-size: 12px;
-  font-weight: 900;
-  text-transform: uppercase;
-  box-shadow: 0 3px 0 var(--ink-black);
+  height: 42px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 400;
+  transition:
+    background 0.16s var(--ease-out),
+    color 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out);
 }
 
-.settings-btn {
-  width: 52px;
-  height: 52px;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #fff 0%, #e1e5ed 100%);
-  border: 3.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--ink-black),
-    inset 0 4px 0 #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  font-size: 1.2rem;
-}
-
-.settings-btn svg {
-  width: 26px;
-  height: 26px;
+.leave-btn:hover {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
 }
 
 .launched-banner {
   position: relative;
   z-index: 26;
   align-self: center;
-  margin-bottom: 12px;
-  background: linear-gradient(135deg, #fff033 0%, #ffd014 55%, #ff9d00 100%);
-  color: var(--ink-black);
-  border: 4px solid var(--ink-black);
+  margin-bottom: 10px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid rgba(31, 200, 82, 0.45);
   border-radius: var(--r-pill);
-  padding: 10px 24px;
+  padding: 7px 10px 7px 16px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  font-size: 14px;
-  font-weight: 900;
-  box-shadow: 0 8px 0 var(--ink-black), inset 0 3px 0 #ffffff;
-}
-
-.launch-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-black);
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 400;
+  box-shadow: var(--shadow-md);
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .timer-badge {
-  background: #00e5ff;
-  color: var(--ink-black);
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  font-weight: 900;
-  border: 2px solid var(--ink-black);
-  box-shadow: 0 3px 0 var(--ink-black);
-}
-
-.pause-btn {
-  background: linear-gradient(180deg, #ff4757 0%, #d90429 100%);
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
-  font-weight: 900;
+  font-family: var(--font-mono);
   font-size: 12px;
-  padding: 6px 14px;
+  font-weight: 500;
+  color: var(--violet);
+  background: var(--violet-soft);
+  padding: 4px 10px;
   border-radius: var(--r-pill);
-  border: 2.5px solid var(--ink-black);
-  box-shadow: 0 4px 0 var(--ink-black);
-  cursor: pointer;
-  transition: transform 0.2s;
 }
 
-.pause-btn:hover {
-  transform: translateY(-2px);
+.banner-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  transition: background 0.16s var(--ease-out);
+}
+
+.banner-btn:hover {
+  background: var(--surface-3);
+}
+
+.launched-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ready);
+  box-shadow: 0 0 0 3px rgba(31, 200, 82, 0.16);
 }
 
 .open-game-link {
-  background: linear-gradient(180deg, #3df24f 0%, #16bf27 100%);
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  background: var(--accent);
+  color: var(--accent-ink);
   text-decoration: none;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 6px 16px;
-  border-radius: var(--r-pill);
-  border: 2.5px solid var(--ink-black);
-  box-shadow: 0 4px 0 var(--ink-black);
+  border: none;
+  font-family: inherit;
   cursor: pointer;
-  transition: transform 0.2s;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  transition: background 0.16s var(--ease-out);
 }
 
 .open-game-link:hover {
-  transform: translateY(-2px);
+  background: var(--accent-hover);
 }
 
 .error-banner {
   position: fixed;
   left: 50%;
-  bottom: 180px;
+  bottom: 110px;
   transform: translateX(-50%);
   z-index: 75;
-  background: #ff2a3c;
-  color: #fff;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: 900;
-  box-shadow: 0 4px 0 var(--ink-black);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: var(--shadow-md);
 }
 
 .toast {
   position: fixed;
-  right: 28px;
-  bottom: 28px;
+  right: 24px;
+  bottom: 24px;
   z-index: 90;
-  background: var(--ink-black);
-  color: #fff;
-  padding: 10px 16px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
-}
-
-.mobile-top-row {
-  display: none;
+  background: var(--text);
+  color: #ffffff;
+  border: none;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: var(--shadow-md);
 }
 
 @media (max-width: 1024px) {
-  .left-chat-drawer {
-    position: relative;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 100%;
-    height: 180px;
+  .users-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .dock-divider {
+    display: none;
   }
 }
 
-@media (max-width: 768px) {
-  .mobile-top-row {
-    display: flex;
-    justify-content: flex-start;
-    margin-bottom: -5px;
-  }
-
-  .mobile-ready-btn {
-    width: auto;
-    height: auto;
-    padding: 8px 16px;
-    border-radius: 999px;
-    font-size: 12px;
-    background: #ffffff;
-    border: 2px solid var(--ink-black);
-    box-shadow: 0 4px 0 var(--ink-black);
-    color: var(--ink-black);
-    font-weight: 900;
-  }
-
-  .mobile-ready-btn.is-ready {
-    background: linear-gradient(180deg, #4df55d 0%, #16bf27 100%);
-    color: #fff;
-  }
-  .room-shell {
-    overflow-y: auto;
-    overflow-x: hidden;
-    height: auto;
-    min-height: 100vh;
-  }
-
-  .top-hud {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 16px;
-    gap: 10px;
-  }
-
+@media (max-width: 900px) {
   .action-hint {
     display: none;
   }
-
-  .main-room-layout {
-    flex-direction: column;
-    padding: 0 16px;
-    gap: 14px;
-  }
-
   .left-chat-drawer {
-    position: relative;
-    left: 0;
-    width: 100%;
-    height: 240px;
-    margin-top: 0;
-  }
-
-  .bottom-bar {
-    flex-direction: column;
-    padding: 10px 16px 20px;
-    gap: 12px;
-    align-items: stretch;
-  }
-
-  .left-controls {
-    flex-direction: row;
-    justify-content: space-between;
-    width: 100%;
-    margin-top: 6px;
-  }
-
-  .pill-btn {
-    flex: 1;
-    height: 46px;
-    border-radius: 14px;
-  }
-
-  .circle-btn {
-    width: auto;
-    height: 46px;
-    padding: 0 18px;
-    border-radius: var(--r-pill);
-  }
-
-  .users-dock {
-    width: 100%;
-    min-height: auto;
-    padding: 16px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
-    background: rgba(255, 252, 245, 0.95);
-    border-radius: 24px;
-    border: 3.5px solid var(--ink-black);
-    box-shadow: 0 8px 0 rgba(18, 18, 18, 0.22);
-  }
-
-  .users-list {
-    justify-content: flex-start;
-    gap: 14px;
-  }
-
-  .launch-zone {
-    width: 100%;
-    margin-top: 6px;
-    align-items: stretch;
-  }
-
-  .launch-btn {
-    width: 100%;
-    padding: 14px;
-    border-radius: 16px;
-    font-size: 15px;
-  }
-
-  .launch-sub {
-    text-align: center;
-  }
-
-  .leave-btn {
-    width: 100%;
+    top: auto;
+    bottom: 96px;
+    width: min(300px, calc(100vw - 24px));
+    height: min(420px, 45vh);
   }
 }
 </style>

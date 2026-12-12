@@ -248,20 +248,21 @@ type meDTO struct{ PID string `json:"pid"` }
 ## 7. Каталог игр (seed-данные)
 
 Файл `internal/catalog/games.json`, встраивается через `//go:embed`. Ссылки проверены (HTTP 200)
-на 2026-12-12.
+на 2026-12-13. Названия, описания, жанры и обложки взяты со страниц игр на `yandex.ru/games`.
 
-| `id` | `title` | `genres` | `launchUrl` |
-|---|---|---|---|
-| `dark-lands` | Тёмные Земли | RPG, приключения | `https://yandex.ru/games/app/tiomnye-zemli-355610` |
-| `battle-arena` | Battle Arena: РПГ онлайн | экшен, RPG | `https://yandex.ru/games/app/battle-arena-rpg-onlain-184531` |
-| `knights-princesses` | Рыцари и Принцессы | казуальная, аркада | `https://yandex.ru/games/app/rytsari-i-printsessy-410637` |
+| `id` | `title` | `genres` | `coverUrl` | `launchUrl` |
+|---|---|---|---|---|
+| `dark-lands` | Тёмные Земли | Ролевые, Мидкорные | `/covers/dark-lands.jpg` | `https://yandex.ru/games/app/tiomnye-zemli-355610` |
+| `battle-arena` | Battle Arena: РПГ онлайн | Мидкорные, Ролевые | `/covers/battle-arena.jpg` | `https://yandex.ru/games/app/battle-arena-rpg-onlain-184531` |
+| `knights-princesses` | Рыцари и Принцессы | Экономические, Казуальные | `/covers/knights-princesses.jpg` | `https://yandex.ru/games/app/rytsari-i-printsessy-410637` |
 
 Требования к seed-данным:
 
 - `launchUrl` — публичная страница, открывается без API-ключей.
-- `coverUrl` — необязателен. При отсутствии UI рисует градиент по `id` (см. `05-design-system.md`).
-  Обложки **скачиваются локально** в `web/public/covers/` перед демо, чтобы не зависеть от сети;
-  CDN-ссылка хранится в `coverSourceUrl` (служебное поле, в UI не используется).
+- `coverUrl` — необязателен. При отсутствии UI рисует SVG/градиент по `id` (см. `05-design-system.md`).
+  Обложки **скачаны локально** в `web/public/covers/` (256×256 JPEG), чтобы не зависеть от сети;
+  исходные CDN-ссылки `avatars.mds.yandex.net/get-games/.../orig` зафиксированы в истории PR.
+- `description` — официальное описание игры (допускается сокращение без изменения смысла).
 - Каталог не меняется в рантайме; новые игры — только правкой JSON + пересборкой.
 
 Полный JSON-пример:
@@ -271,9 +272,9 @@ type meDTO struct{ PID string `json:"pid"` }
   {
     "id": "dark-lands",
     "title": "Тёмные Земли",
-    "description": "Мрачное фэнтези с исследованием подземелий и прокачкой героя.",
-    "genres": ["RPG", "приключения"],
-    "coverSourceUrl": "https://avatars.mds.yandex.net/get-games/.../orig",
+    "description": "«Тёмные Земли» — захватывающая MMORPG, где вы открываете уникальных героев, собираете команду и отправляетесь в опасные фэнтезийные приключения.",
+    "genres": ["Ролевые", "Мидкорные"],
+    "coverUrl": "/covers/dark-lands.jpg",
     "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610"
   }
 ]

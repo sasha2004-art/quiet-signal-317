@@ -1,37 +1,49 @@
 :root {
-  /* Базовые токены Frutiger Metro */
-  --ink-black: #121212;
-  --bg: #ffd014;
-  --surface: rgba(255, 252, 245, 0.92);
-  --surface-2: #ffffff;
-  --border: #121212;
-  --text: #121212;
-  --muted: #3d3f47;
-  --faint: #6c707d;
+  /* Светлая палитра в духе Яндекс Игр (официальные токены сайта) */
+  --ink-black: #2d2d2f;
+  --bg: #f4f4f6;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #f7f7f8;
+  --surface-3: #eeeef1;
+  --border: rgba(45, 45, 47, 0.08);
+  --border-strong: rgba(45, 45, 47, 0.14);
+  --text: #2d2d2f;
+  --muted: #6a6b70;
+  --faint: #85868b;
 
-  /* Акцент текущей игры (переопределяется динамически на экране комнаты) */
-  --game-accent: #ff2a3c;
-  --accent: #ffcc00;
-  --accent-ink: #121212;
+  /* Фирменный жёлтый Яндекс Игр (#ffd00d) и фиолетовый бренд-акцент */
+  --accent: #ffd00d;
+  --accent-hover: #ffdb4d;
+  --accent-soft: #fff8dc;
+  --accent-ink: #2d2d2f;
+  --game-accent: #edb200;
+  --violet: #6b58ff;
+  --violet-soft: #f1f0ff;
 
-  /* Статусы участников (3D-рамки) */
-  --ready: #19d62b;
-  --ready-dark: #0e8f1b;
-  --connected: #e4e817;
-  --connected-dark: #a6aa08;
-  --lost: #b4b7bd;
-  --lost-dark: #7d8087;
-  --lost-alert: #ff3b4e;
+  /* Статусы участников */
+  --ready: #1fc852;
+  --ready-dark: #14ac42;
+  --ready-bg: rgba(31, 200, 82, 0.12);
+  --connected: #6a6b70;
+  --connected-dark: #5b5b5f;
+  --lost: #85868b;
+  --lost-dark: #6a6b70;
+  --lost-alert: #ff3533;
+  --danger-bg: #fff1f1;
+  --danger-text: #c80f0d;
+  --danger-border: rgba(255, 53, 51, 0.28);
 
-  /* Акценты режима организатора (Admin Mode) */
-  --admin-accent: #ff2a85;
-  --admin-lime: #a6ff00;
+  /* Дополнительные акценты */
+  --admin-accent: #ffd00d;
+  --admin-lime: #ffd00d;
 
-  /* Радиусы и отступы */
-  --r-sm: 10px;
-  --r-md: 16px;
-  --r-lg: 26px;
-  --r-dock: 34px;
+  /* Радиусы и отступы (официальная сетка 8/16 px) */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-dock: 20px;
   --r-pill: 999px;
 
   --s-1: 4px;
@@ -41,7 +53,17 @@
   --s-5: 24px;
   --s-6: 32px;
 
-  /* Пружинные кривые (bouncy physics) */
-  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --spring-card: cubic-bezier(0.28, 1.32, 0.42, 1);
+  /* Типографика: YS Text / YS Display — фирменные шрифты Яндекса */
+  --font-sans: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: "YS Display", "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Тени и переходы */
+  --shadow-sm: 0 1px 3px rgba(45, 45, 47, 0.08);
+  --shadow-md: 0 8px 24px rgba(45, 45, 47, 0.1);
+  --shadow-lg: 0 20px 40px rgba(45, 45, 47, 0.14);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-bounce: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-card: cubic-bezier(0.22, 1, 0.36, 1);
 }

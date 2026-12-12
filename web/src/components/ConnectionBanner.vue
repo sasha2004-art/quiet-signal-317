@@ -21,45 +21,62 @@ defineProps<{
     <span v-else>Соединение потеряно. Переподключаемся…</span>
   </div>
 
-  <div v-else-if="recoveryMs !== null" class="banner recovered" data-testid="connection-banner" role="status" aria-live="polite">
-    Восстановлено за {{ recoveryMs }} мс
+  <div
+    v-else-if="recoveryMs !== null"
+    class="banner recovered"
+    data-testid="connection-banner"
+    role="status"
+    aria-live="polite"
+  >
+    <span class="dot recovered-dot" />
+    <span>Восстановлено за {{ recoveryMs }} мс</span>
   </div>
 </template>
 
 <style scoped>
 .banner {
   position: fixed;
-  top: 74px;
+  top: 70px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 70;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 18px;
+  gap: 8px;
+  padding: 7px 14px;
   border-radius: var(--r-pill);
-  border: 3px solid var(--ink-black);
-  background: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  box-shadow: 0 4px 0 var(--ink-black);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 400;
+  box-shadow: var(--shadow-md);
 }
 
 .banner.lost,
 .banner.reconnecting {
-  background: #ffe5e8;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 .banner.recovered {
-  background: #e6ffe9;
+  background: #f0fdf3;
+  border-color: rgba(31, 200, 82, 0.4);
+  color: var(--ready-dark);
 }
 
 .dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--lost-alert);
   animation: blink 1.2s ease-in-out infinite;
+}
+
+.dot.recovered-dot {
+  background: var(--ready);
+  animation: none;
 }
 
 @keyframes blink {
