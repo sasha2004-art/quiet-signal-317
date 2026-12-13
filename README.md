@@ -97,6 +97,10 @@ BASE_URL=https://room.contestprod.ru ./scripts/verify.sh
 | `POST` | `/api/rooms/{code}/leave` | выход |
 | `GET` | `/api/rooms/{code}/log` | журнал |
 | `GET` | `/api/catalog` | мультиплеерный каталог |
+| `GET` | `/api/auth/yandex` | вход через Яндекс ID (`AUTH_ENABLED=true`) |
+| `GET` | `/api/auth/yandex/callback` | OAuth callback |
+| `GET` | `/api/me` | текущий аккаунт или гость |
+| `POST` | `/api/auth/logout` | выход |
 | `GET` | `/api/healthz` | rooms/streams/uptime |
 
 Что уже работает: создание/вход по ссылке, выбор игры хостом, ready, запуск, инвайт, журнал событий,

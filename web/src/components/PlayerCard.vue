@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import type { Participant } from "../api/types";
 import PlayerAvatar from "./PlayerAvatar.vue";
 import { createSeededAvatar } from "../utils/avatar";
@@ -22,6 +22,14 @@ const statusLabel = computed(() => {
 });
 
 const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.participant.pid}`, props.isHost));
+const photoFailed = ref(false);
+
+watch(
+  () => props.participant.avatarUrl,
+  () => {
+    photoFailed.value = false;
+  }
+);
 </script>
 
 <template>
@@ -34,7 +42,14 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
     <span v-if="isHost" class="host-badge" data-testid="host-badge">ХОСТ</span>
     <span class="user-status-pill">{{ statusLabel }}</span>
     <div class="user-inner">
-      <PlayerAvatar :avatar="avatar" />
+      <img
+        v-if="participant.avatarUrl && !photoFailed"
+        class="user-photo"
+        :src="participant.avatarUrl"
+        :alt="participant.name"
+        @error="photoFailed = true"
+      />
+      <PlayerAvatar v-else :avatar="avatar" />
       <span class="user-label">{{ isSelf ? "ВЫ" : participant.name }}</span>
     </div>
   </div>
@@ -104,6 +119,19 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   overflow: hidden;
 }
 
+.user-photo {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--ink-black);
+  z-index: 1;
+}
+
 .user-inner::before {
   content: "";
   position: absolute;
@@ -168,6 +196,10 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   .user-frame {
     width: 92px;
     height: 92px;
+  }
+  .user-photo {
+    width: 60px;
+    height: 60px;
   }
 }
 </style>

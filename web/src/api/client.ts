@@ -1,4 +1,4 @@
-import type { Snapshot } from "./types";
+import type { Me, Snapshot } from "./types";
 
 export interface ApiErrorBody {
   code: string;
@@ -60,6 +60,12 @@ export function newCommandId(): string {
 }
 
 export const api = {
+  me() {
+    return request<Me>("/api/me");
+  },
+  logout() {
+    return post<void>("/api/auth/logout", {});
+  },
   createRoom(name: string) {
     return post<Snapshot>("/api/rooms", { name });
   },

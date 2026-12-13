@@ -1,17 +1,22 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import MetroBackground from "../components/MetroBackground.vue";
+import type { Account } from "../api/types";
 
 const props = defineProps<{
   initialName: string;
   initialCode: string;
   loading: boolean;
   error: string | null;
+  authEnabled: boolean;
+  account: Account | null;
+  authError: string | null;
 }>();
 
 const emit = defineEmits<{
   create: [name: string];
   join: [code: string, name: string];
+  logout: [];
 }>();
 
 const name = ref(props.initialName);
@@ -24,6 +29,18 @@ watch(
     code.value = value;
   }
 );
+
+watch(
+  () => props.initialName,
+  (value) => {
+    if (!name.value.trim()) name.value = value;
+  }
+);
+
+const loginUrl = computed(() => {
+  const returnTo = window.location.pathname + window.location.search;
+  return `/api/auth/yandex?returnTo=${encodeURIComponent(returnTo)}`;
+});
 
 function extractRoomCode(raw: string): string {
   const trimmed = raw.trim();
@@ -80,6 +97,26 @@ function handleJoin() {
         связи состояние восстановится автоматически.
       </p>
 
+      <div v-if="authEnabled" class="auth-strip">
+        <template v-if="account">
+          <img
+            v-if="account.avatarUrl"
+            class="auth-avatar"
+            :src="account.avatarUrl"
+            :alt="account.displayName"
+          />
+          <span v-else class="auth-avatar auth-avatar-fallback">
+            {{ account.displayName.slice(0, 1) }}
+          </span>
+          <span class="auth-text">Вы вошли как <strong>{{ account.displayName }}</strong></span>
+          <button class="auth-logout" type="button" @click="emit('logout')">Выйти</button>
+        </template>
+        <a v-else class="yandex-login" :href="loginUrl">
+          <span class="ya-mark">Я</span>
+          Войти с Яндекс ID
+        </a>
+      </div>
+
       <div class="home-grid">
         <section class="metro-panel">
           <label class="field">
@@ -133,8 +170,8 @@ function handleJoin() {
         </section>
       </div>
 
-      <p v-if="localError || error" class="error-banner" role="alert">
-        {{ localError || error }}
+      <p v-if="localError || error || authError" class="error-banner" role="alert">
+        {{ localError || error || authError }}
       </p>
 
       <p class="incognito-tip">
@@ -206,6 +243,89 @@ h1 {
   color: var(--muted);
   max-width: 60ch;
   margin-bottom: 24px;
+}
+
+.auth-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: fit-content;
+  margin: 0 0 22px;
+  padding: 9px 13px;
+  background: #fff;
+  border: 3px solid var(--ink-black);
+  border-radius: 18px;
+  box-shadow: 0 4px 0 var(--ink-black);
+}
+
+.auth-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid var(--ink-black);
+}
+
+.auth-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.auth-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.auth-text strong {
+  font-weight: 900;
+}
+
+.auth-logout {
+  border: none;
+  background: none;
+  color: #d90429;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.yandex-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fc3f1d;
+  color: #fff;
+  border: 2.5px solid var(--ink-black);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink-black);
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform 0.25s var(--spring-bounce);
+}
+
+.yandex-login:hover {
+  transform: translateY(-2px);
+}
+
+.ya-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #fc3f1d;
+  font-weight: 900;
 }
 
 .home-grid {

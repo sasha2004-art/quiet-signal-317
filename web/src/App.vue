@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import HomeScreen from "./screens/HomeScreen.vue";
 import RoomScreen from "./screens/RoomScreen.vue";
 import { api, ApiError } from "./api/client";
-import type { Snapshot } from "./api/types";
+import type { Me, Snapshot } from "./api/types";
 
 const STORAGE_NAME = "lastName";
 const STORAGE_CODE = "lastRoomCode";
@@ -20,6 +20,43 @@ const snapshot = ref<Snapshot | null>(null);
 const joinCode = ref(urlCode || window.localStorage.getItem(STORAGE_CODE) || "");
 const error = ref<string | null>(null);
 const loading = ref(false);
+const me = ref<Me | null>(null);
+const authError = ref<string | null>(readAuthError());
+
+function readAuthError(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const value = params.get("auth");
+  if (!value) return null;
+
+  params.delete("auth");
+  const url = new URL(window.location.href);
+  url.search = params.toString();
+  window.history.replaceState({}, "", url.toString());
+
+  if (value === "denied") return "Вход через Яндекс ID отменён";
+  return "Не удалось войти через Яндекс ID. Попробуйте ещё раз.";
+}
+
+async function loadMe() {
+  try {
+    const value = await api.me();
+    me.value = value;
+    if (value.authenticated && value.account && !playerName.value.trim()) {
+      playerName.value = value.account.displayName;
+    }
+  } catch {
+    // Гостевой режим: комната работает без аккаунта.
+  }
+}
+
+async function logout() {
+  try {
+    await api.logout();
+  } catch {
+    // Сессия могла истечь — локально всё равно показываем гостя.
+  }
+  me.value = { enabled: true, authenticated: false };
+}
 
 function remember(name: string, code: string) {
   playerName.value = name;
@@ -114,6 +151,7 @@ function onPopState() {
 
 onMounted(() => {
   window.addEventListener("popstate", onPopState);
+  void loadMe();
   void autoJoin();
 });
 
@@ -130,7 +168,11 @@ onBeforeUnmount(() => {
     :initial-code="joinCode"
     :loading="loading"
     :error="error"
+    :auth-enabled="me?.enabled ?? false"
+    :account="me?.account ?? null"
+    :auth-error="authError"
     @create="createRoom"
     @join="joinRoom"
+    @logout="logout"
   />
 </template>
