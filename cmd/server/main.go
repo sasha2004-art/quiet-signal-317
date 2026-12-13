@@ -190,12 +190,13 @@ func main() {
 
 func refreshCatalog(ctx context.Context, cat *catalog.Catalog, store *db.Store, interval time.Duration, logger *slog.Logger) {
 	refresh := func() {
-		refreshCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		refreshCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		if err := cat.Refresh(refreshCtx); err != nil {
 			logger.Warn("catalog.refresh", "source", "yandex", "err", err)
 			return
 		}
+		cat.AnnotateEmbeddable(refreshCtx)
 		games := cat.Games()
 		logger.Info("catalog.refresh", "source", "yandex", "games", len(games))
 		if store != nil {

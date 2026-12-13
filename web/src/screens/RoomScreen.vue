@@ -537,6 +537,7 @@ onBeforeUnmount(() => {
       :game-title="activeGame?.title"
       :formatted-time="formattedTime()"
       :is-paused="overlayPaused"
+      :embeddable="activeGame?.embeddable !== false"
       @toggle-pause="togglePauseGame"
       @close="handleExitGame"
     />

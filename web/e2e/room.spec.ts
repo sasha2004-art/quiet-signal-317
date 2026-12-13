@@ -47,6 +47,7 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     await popup?.close();
 
     await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    await expect(host.page.getByTestId("game-embed-fallback")).toBeVisible();
     await host.page.getByTestId("game-overlay-close").click();
     await expect(host.page.getByTestId("game-overlay")).toHaveCount(0);
 
@@ -80,6 +81,7 @@ test("смена игры после запуска сбрасывает launch"
     await popup?.close();
 
     await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    await expect(host.page.getByTestId("game-embed-fallback")).toBeVisible();
     await host.page.getByTestId("game-overlay-close").click();
     await expect(host.page.getByTestId("game-overlay")).toHaveCount(0);
 
@@ -158,6 +160,7 @@ test("оверлей гостя не закрывается сам, пауза �
 
     // Баг, который ловим: game_time_updated с inGame=false закрывал оверлей гостя.
     await expect(guest.page.getByTestId("game-overlay")).toBeVisible({ timeout: 10_000 });
+    await expect(guest.page.getByTestId("game-embed-fallback")).toBeVisible();
     await guest.page.waitForTimeout(6000);
     await expect(guest.page.getByTestId("game-overlay")).toBeVisible();
 
@@ -226,6 +229,31 @@ test("хост освобождает место потерявшего связ
     await expect(remove).toBeVisible({ timeout: 15_000 });
     await remove.click();
     await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(1);
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("игра из каталога открывается в новой вкладке", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await host.page.getByTestId("ready-btn").click();
+    await guest.page.getByTestId("ready-btn").click();
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+    await host.page.getByTestId("launch-btn").click();
+
+    const fallback = host.page.getByTestId("game-embed-fallback");
+    await expect(fallback).toBeVisible({ timeout: 15_000 });
+    const popupPromise = host.page.waitForEvent("popup", { timeout: 15_000 });
+    await fallback.getByRole("button", { name: /Открыть игру/ }).click();
+    const popup = await popupPromise;
+    await popup.waitForURL(/yandex\.ru\/games\/app\//, { timeout: 20_000 });
+    await popup.close();
   } finally {
     await host.context.close();
     await guest.context.close();

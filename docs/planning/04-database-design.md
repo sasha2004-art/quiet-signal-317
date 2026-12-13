@@ -230,6 +230,7 @@ type Game struct {
     CoverURL       string   `json:"coverUrl,omitempty"`       // локальный файл после скачивания
     CoverSourceURL string   `json:"coverSourceUrl,omitempty"` // CDN-источник, только seed
     LaunchURL      string   `json:"launchUrl"`
+    Embeddable     bool     `json:"embeddable"` // false: X-Frame-Options/CSP запрещают iframe
 }
 ```
 
