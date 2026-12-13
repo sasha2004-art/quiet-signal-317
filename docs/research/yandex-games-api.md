@@ -278,6 +278,8 @@ AUTH_PENDING_TTL=10m
 ### 2.7. Безопасность
 
 - `state` — одноразовый, TTL 10 минут, привязан к pending-auth; проверять на callback.
+- `state` дополнительно кладётся в `HttpOnly` cookie `oauth_state` и сверяется на callback —
+  это защита от login CSRF (чужой callback в браузер жертвы).
 - PKCE `S256` — обязателен, даже с `client_secret`.
 - `client_secret`, `access_token`, `refresh_token` — только на сервере; никогда в
   `localStorage`, в URL или в логах.
@@ -594,13 +596,17 @@ flowchart LR
 | R-YG-1 | Probe + research doc + sample | done | нет | **done** |
 | R-YG-2 | `YandexSource` + кэш + fallback + тесты на фикстурах | 2–3 ч | нет | **done** |
 | R-YG-3 | Snapshot 5 мультиплеерных игр + `CATALOG_SOURCE` | 1 ч | нет | **done** |
-| R-YG-4 | OAuth backend (`/api/auth/*`, `/api/me`) + тесты | 3–4 ч | да (сессия/cookie) | после 08:00 |
-| R-YG-5 | UI: кнопка входа, имя/аватар, бейджи | 2–3 ч | да (`you.account`) | после 08:00 |
+| R-YG-4 | OAuth backend (`/api/auth/*`, `/api/me`) + тесты | 3–4 ч | да (сессия/cookie) | **done** |
+| R-YG-5 | UI: кнопка входа, имя/аватар, бейджи | 2–3 ч | да (`you.account`) | **done** |
 | R-YG-6 | Полный каталог с поиском/категориями | 4–6 ч | возможно | после хакатона |
 
-> R-YG-2/R-YG-3 реализованы 13.12.2026 в ветке `research-yandex-games-api`:
-> `internal/catalog/yandex.go`, `internal/catalog/games.json`, конфиг `CATALOG_SOURCE`,
-> health-поля `catalogSource`/`catalogGames`, e2e на новых ID. DTO не менялся.
+> Реализовано 13.12.2026 в ветке `research-yandex-games-api`:
+> `internal/catalog/yandex.go` (каталог), `internal/auth` + `internal/httpapi/auth.go`
+> (OAuth/PKCE/сессии), `you.account` и `participants[].avatarUrl` в DTO/types,
+> кнопка «Войти с Яндекс ID» и фото-аватары в UI.
+>
+> Реальный OAuth-вход проверен локально: `AUTH_OK`, `displayName=Александр Князев`,
+> `hasAvatar=true`, редирект на `/` и `/api/me` с сессией. Секреты — только в `.env`.
 
 **Рекомендация до freeze 11:30:**
 
@@ -610,8 +616,8 @@ flowchart LR
    один раз тянет топ-5 мультиплеерных игр; при ошибке остаётся snapshot. Периодический
    refresh (`YANDEX_CATALOG_REFRESH=1h`) включаем только если уверены, что готовы к смене
    состава каталога у открытых комнат.
-3. 08:00–11:00: OAuth только если `client_id`/`client_secret` уже есть и приложение не в
-   модерации. Иначе — не рисковать: гостевая комната уже покрывает сценарий жюри.
+3. OAuth уже реализован и проверен реальным входом; перед мержем нужен ревью Максима
+   (зона `internal/httpapi`) и синхронизация `06-tasks.md` / `AGENTS.md`.
 4. 11:30 — freeze. После — только README/тег.
 
 **Чего не делать ночью:** не менять `dto.go`, `types.ts`, `04-database-design.md`, не трогать
