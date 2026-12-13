@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref, watch } from "vue";
 import GButton from "./gravity/GButton.vue";
 import GDivider from "./gravity/GDivider.vue";
 import GFlex from "./gravity/GFlex.vue";
@@ -13,6 +13,7 @@ const props = defineProps<{
   gameTitle?: string;
   formattedTime?: string;
   isPaused?: boolean;
+  embeddable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -20,7 +21,15 @@ const emit = defineEmits<{
   (e: "close"): void;
 }>();
 
-const iframeError = ref(false);
+const iframeError = ref(props.embeddable === false);
+const blocked = computed(() => iframeError.value || props.embeddable === false);
+
+watch(
+  () => props.embeddable,
+  (value) => {
+    if (value === false) iframeError.value = true;
+  }
+);
 
 const modalStyle = {
   "--g-modal-margin": "0px",
@@ -105,7 +114,7 @@ function onOpenChange(open: boolean) {
 
       <div class="game-overlay__frame">
         <iframe
-          v-if="!iframeError"
+          v-if="!blocked"
           :src="gameUrl"
           :title="gameTitle || 'Яндекс Игра'"
           class="game-overlay__iframe"
@@ -116,6 +125,7 @@ function onOpenChange(open: boolean) {
 
         <GFlex
           v-else
+          data-testid="game-embed-fallback"
           direction="column"
           alignItems="center"
           justifyContent="center"
@@ -125,7 +135,10 @@ function onOpenChange(open: boolean) {
           textAlign="center"
         >
           <GText as="p" variant="body-2" color="secondary">
-            Браузер ограничивает встраивание этой игры в оверлей.
+            Яндекс Игры не разрешают встраивать эту игру в оверлей.
+          </GText>
+          <GText as="p" variant="body-1" color="hint">
+            Откройте её в новой вкладке — комната, чат и таймер останутся здесь.
           </GText>
           <GButton view="action" size="l" @click="openExternal">
             Открыть игру в новой вкладке

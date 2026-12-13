@@ -183,11 +183,11 @@ make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost,
 |---|---|---|
 | Идемпотентность | `./scripts/verify.sh` | 100 дублей → `duplicates=0`, `divergence=0` |
 | Восстановление комнаты после рестарта | `./scripts/verify-persistence.sh` | `room_survived_restart=1`, `chat_survived=1` |
-| Восстановление SSE после offline | e2e «recoveryMs: 3 замера» | **4–7 мс** от возврата сети до синхронизации (3 замера); после рестарта сервера — **320 мс** |
+| Восстановление SSE после offline | e2e «recoveryMs: 3 замера» | **4–8 мс** от возврата сети до синхронизации (3 замера); после рестарта сервера — **320 мс** |
 | Fallback-видео | `make demo-video` → `docs/demo-fallback.mp4` | 85 с, два окна рядом, offline и рестарт |
 | Видео ошибок | `make test-video` → `docs/test-errors.mp4` | 404, room_full, offline, F5, lost-seat, рестарт (скрипт готов, запись после UI) |
 | F5 без потери состояния | e2e «create → join → ... F5» | состояние, состав и игра совпадают |
-| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 10 e2e зелёные |
+| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 11 e2e зелёные |
 
 Внешние сервисы: `yandex.ru/games/api` (каталог, необязателен при `CATALOG_SOURCE=static`),
 `oauth.yandex.ru` (вход, необязателен при `AUTH_ENABLED=false`). Платных API нет.
@@ -242,6 +242,12 @@ make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost,
 
 Гость может **голосовать** за игру: на карточке появляется «1 голос», хост видит счётчик
 и учитывает его при выборе. Голос не меняет `version` и не создаёт ложных `stale_version`.
+
+**Важно про iframe:** Яндекс Игры отдают `X-Frame-Options: SAMEORIGIN` и CSP
+`frame-ancestors`, поэтому страницы игр **нельзя встроить** в наш оверлей. Каталог проверяет
+это и выставляет `embeddable: false`; вместо чёрного iframe оверлей показывает объяснение и
+кнопку **«Открыть игру в новой вкладке»**. Все игры из каталога проверены: HTTP 200, страница
+с кнопкой «Играть», обложка 200. Комната, чат и таймер при этом остаются в исходной вкладке.
 `CATALOG_SOURCE=static` отключает сеть; `YANDEX_CATALOG_TAGS` задаёт свои теги.
 Последний удачный каталог кэшируется в SQLite и показывается сразу после рестарта.
 

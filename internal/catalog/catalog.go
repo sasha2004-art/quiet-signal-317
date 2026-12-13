@@ -27,6 +27,9 @@ type Game struct {
 	Genres      []string `json:"genres"`
 	CoverURL    string   `json:"coverUrl,omitempty"`
 	LaunchURL   string   `json:"launchUrl"`
+	// Embeddable — можно ли открыть игру внутри iframe. Яндекс Игры
+	// отдают X-Frame-Options: SAMEORIGIN, поэтому обычно false.
+	Embeddable bool `json:"embeddable"`
 }
 
 // Source отдаёт свежий снимок каталога. Реализации обязаны уважать ctx.
@@ -302,6 +305,7 @@ func (c *Catalog) AddFromYandexURL(urlOrAppID, userTitle string) (Game, error) {
 		Genres:      []string{"Яндекс Игры", "онлайн"},
 		CoverURL:    coverURL,
 		LaunchURL:   launchURL,
+		Embeddable:  checkEmbeddable(context.Background(), &http.Client{Timeout: 5 * time.Second}, launchURL),
 	}
 
 	if err := c.AddGame(game); err != nil {

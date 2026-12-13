@@ -39,6 +39,7 @@ export interface Game {
   genres: string[];
   coverUrl?: string;
   launchUrl: string;
+  embeddable: boolean;
 }
 
 export interface ChatMessage {
