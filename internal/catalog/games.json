@@ -3,24 +3,96 @@
     "id": "battle-arena",
     "title": "Battle Arena: РПГ онлайн",
     "description": "Увлекательная RPG игра с элементами MOBA окунет вас в мир сражений на Арене героев! Уникальная атмосфера, сюжет и графика никого не оставят равнодушными!",
-    "genres": ["Мидкорные", "Ролевые"],
+    "genres": [
+      "Мидкорные",
+      "Ролевые"
+    ],
     "coverUrl": "/covers/battle-arena.jpg",
-    "launchUrl": "https://yandex.ru/games/app/battle-arena-rpg-onlain-184531"
+    "launchUrl": "https://yandex.ru/games/app/battle-arena-rpg-onlain-184531",
+    "embeddable": false
   },
   {
     "id": "dark-lands",
     "title": "Тёмные Земли",
     "description": "«Тёмные Земли» — захватывающая MMORPG, где вы открываете уникальных героев, собираете команду и отправляетесь в опасные фэнтезийные приключения.",
-    "genres": ["Ролевые", "Мидкорные"],
+    "genres": [
+      "Ролевые",
+      "Мидкорные"
+    ],
     "coverUrl": "/covers/dark-lands.jpg",
-    "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610"
+    "launchUrl": "https://yandex.ru/games/app/tiomnye-zemli-355610",
+    "embeddable": false
   },
   {
     "id": "knights-princesses",
     "title": "Рыцари и Принцессы",
     "description": "Захватывающее приключение в сказочном мире: стройте замок, заключайте союзы и раскрывайте древние тайны. Играйте бесплатно!",
-    "genres": ["Экономические", "Казуальные"],
+    "genres": [
+      "Экономические",
+      "Казуальные"
+    ],
     "coverUrl": "/covers/knights-princesses.jpg",
-    "launchUrl": "https://yandex.ru/games/app/rytsari-i-printsessy-410637"
+    "launchUrl": "https://yandex.ru/games/app/rytsari-i-printsessy-410637",
+    "embeddable": false
+  },
+  {
+    "id": "340749",
+    "title": "Дыра.ио",
+    "description": "Добро пожаловать в Дыра.ио - увлекательную онлайн ио игру, где вы управляете дырой и поглощаете все на своем пути! Испытайте адреналин и удовольствие от игры, погружаясь в мир, где вы можете стать…",
+    "genres": [
+      "Игры .io",
+      "Казуальные"
+    ],
+    "coverUrl": "/covers/340749.jpg",
+    "launchUrl": "https://yandex.ru/games/app/dyra-io-340749",
+    "embeddable": false
+  },
+  {
+    "id": "203069",
+    "title": "Surf GO: КС 2 Паркур и Симулятор Кейсов",
+    "description": "Это игра про захватывающий кс го паркур. Прыгай на рампах, выполняй крутые трюки в бхоп и становись профессионалом в игре Surf GO: КС 2 Паркур и Симулятор Кейсов\n\nЕсли вы любите коллекционировать кс…",
+    "genres": [
+      "Для мальчиков",
+      "Мидкорные"
+    ],
+    "coverUrl": "/covers/203069.jpg",
+    "launchUrl": "https://yandex.ru/games/app/surf-go-ks-2-parkur-i-simuliator-keisov-203069",
+    "embeddable": false
+  },
+  {
+    "id": "216037",
+    "title": "Импостер 3D онлайн хоррор",
+    "description": "\"Импостер 3D онлайн хоррор\" теперь в твоём браузере! Играй по сети с другими игроками или с друзьями, создав свою комнату!\n\nВ хоррор игре «Импостер 3D онлайн хоррор» 8 игровых онлайн-мультиплеер…",
+    "genres": [
+      "Мидкорные",
+      "Хорроры"
+    ],
+    "coverUrl": "/covers/216037.jpg",
+    "launchUrl": "https://yandex.ru/games/app/imposter-3d-onlain-khorror-216037",
+    "embeddable": false
+  },
+  {
+    "id": "177130",
+    "title": "Где Отличие?",
+    "description": "Более 6 000 000 игроков по всему миру! Легендарная игра «Где Отличие?»! \nНаходи отличия между двумя картинками, соревнуйся со своими друзьями и другими игроками ОНЛАЙН.\nПутешествуй по ярким мирам…",
+    "genres": [
+      "Казуальные",
+      "Головоломки"
+    ],
+    "coverUrl": "/covers/177130.jpg",
+    "launchUrl": "https://yandex.ru/games/app/gde-otlichie-177130",
+    "embeddable": false
+  },
+  {
+    "id": "115056",
+    "title": "Земля мёртвых. Выживание",
+    "description": "Земля мертвых. Выживание – многопользовательский симулятор выживания в постапокалиптическом сеттинге. Привычный мир разрушен – города в упадке, по их улицам бродят тысячи кровожадных зомби. Улучшайте…",
+    "genres": [
+      "Ролевые",
+      "Мидкорные"
+    ],
+    "coverUrl": "/covers/115056.jpg",
+    "launchUrl": "https://yandex.ru/games/app/zemlia-miortvykh-vyzhivanie-115056",
+    "embeddable": false
   }
 ]
