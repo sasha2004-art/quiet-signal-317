@@ -83,6 +83,9 @@ export const api = {
   },
 
   // Catalog
+  catalog() {
+    return request<{ games: Game[] }>("/api/catalog");
+  },
   addGame(urlOrAppId: string, title?: string, roomCode?: string) {
     return post<Game>("/api/catalog/add", { urlOrAppId, title, roomCode });
   },

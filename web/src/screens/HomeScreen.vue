@@ -14,8 +14,9 @@ import GIcon from "../components/gravity/GIcon.vue";
 import GText from "../components/gravity/GText.vue";
 import GTextInput from "../components/gravity/GTextInput.vue";
 import ThemeToggle from "../components/ThemeToggle.vue";
-import type { MyRoom } from "../api/types";
-import { api } from "../api/client";
+import GameArtwork from "../components/GameArtwork.vue";
+import type { Game, MyRoom } from "../api/types";
+import { api, newCommandId } from "../api/client";
 import { useAuth } from "../composables/useAuth";
 
 const props = defineProps<{
@@ -38,6 +39,19 @@ const code = ref(props.initialCode);
 const isPersistent = ref(false);
 const localError = ref("");
 const myRooms = ref<MyRoom[]>([]);
+const games = ref<Game[]>([]);
+const partyBusyId = ref<string | null>(null);
+const partyCode = ref("");
+const partyGameTitle = ref("");
+const partyCopied = ref(false);
+
+const partyLink = computed(() => {
+  if (!partyCode.value) return "";
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("room", partyCode.value);
+  return url.toString();
+});
 
 onMounted(() => {
   void checkAuth().then((account) => {
@@ -52,6 +66,14 @@ onMounted(() => {
     })
     .catch(() => {
       myRooms.value = [];
+    });
+  void api
+    .catalog()
+    .then((res) => {
+      games.value = res?.games ?? [];
+    })
+    .catch(() => {
+      games.value = [];
     });
 });
 
@@ -144,6 +166,46 @@ function resumeRoom(room: MyRoom) {
   const clean = validateName();
   if (!clean) return;
   emit("join", room.code, clean);
+}
+
+async function copyPartyLink() {
+  if (!partyLink.value) return;
+  try {
+    await navigator.clipboard.writeText(partyLink.value);
+    partyCopied.value = true;
+  } catch {
+    partyCopied.value = false;
+    localError.value = "Не удалось скопировать — выделите ссылку вручную";
+  }
+}
+
+/*
+ * Пати по игре: создаём постоянную комнату, выбираем игру и показываем
+ * готовую ссылку, которую можно сразу отправить друзьям.
+ */
+async function createParty(game: Game) {
+  const clean = validateName();
+  if (!clean) return;
+  partyBusyId.value = game.id;
+  localError.value = "";
+  partyCopied.value = false;
+  try {
+    const snap = await api.createRoom(clean, true);
+    await api.changeGame(snap.room.code, game.id, snap.room.version, newCommandId());
+    partyCode.value = snap.room.code;
+    partyGameTitle.value = game.title;
+    await copyPartyLink();
+  } catch {
+    localError.value = "Не удалось создать пати. Попробуйте ещё раз";
+  } finally {
+    partyBusyId.value = null;
+  }
+}
+
+function openParty() {
+  const clean = validateName();
+  if (!clean || !partyCode.value) return;
+  emit("join", partyCode.value, clean);
 }
 </script>
 
@@ -327,6 +389,57 @@ function resumeRoom(room: MyRoom) {
           </GCol>
         </GRow>
 
+        <GFlex v-if="games.length" direction="column" gap="spacing-3">
+          <GFlex direction="column" gap="spacing-1">
+            <GText as="h2" variant="header-1">Играть с пати</GText>
+            <GText as="p" variant="body-1" color="secondary">
+              Выберите игру — создадим комнату и скопируем ссылку для друзей.
+            </GText>
+          </GFlex>
+
+          <GCard v-if="partyCode" size="m">
+            <GFlex direction="column" gap="spacing-3" padding="spacing-4">
+              <GText variant="subheader-2">Пати «{{ partyGameTitle }}» готова</GText>
+              <GText variant="body-1" color="secondary">
+                {{
+                  partyCopied
+                    ? "Ссылка скопирована — отправьте её друзьям."
+                    : "Скопируйте ссылку и отправьте её друзьям."
+                }}
+              </GText>
+              <a class="party-link" :href="partyLink" data-testid="party-link">{{ partyLink }}</a>
+              <GFlex gap="spacing-2" wrap="wrap">
+                <GButton view="outlined" size="m" @click="copyPartyLink">
+                  {{ partyCopied ? "Скопировано" : "Скопировать ссылку" }}
+                </GButton>
+                <GButton view="action" size="m" @click="openParty">Войти в комнату</GButton>
+              </GFlex>
+            </GFlex>
+          </GCard>
+
+          <div class="party-grid">
+            <GCard v-for="game in games" :key="game.id" size="m">
+              <GFlex direction="column" gap="spacing-2" padding="spacing-3">
+                <div class="party-cover">
+                  <GameArtwork :game="game" />
+                </div>
+                <GText variant="subheader-2" class="party-title">{{ game.title }}</GText>
+                <GButton
+                  view="outlined"
+                  size="m"
+                  width="max"
+                  :loading="partyBusyId === game.id"
+                  :disabled="partyBusyId !== null"
+                  :data-testid="`party-${game.id}`"
+                  @click="createParty(game)"
+                >
+                  Создать пати
+                </GButton>
+              </GFlex>
+            </GCard>
+          </div>
+        </GFlex>
+
         <GFlex v-if="myRooms.length" direction="column" gap="spacing-3">
           <GText as="h2" variant="header-1">Ваши комнаты</GText>
           <GRow gap="spacing-3">
@@ -432,6 +545,38 @@ function resumeRoom(room: MyRoom) {
 .code-input :deep(input) {
   font-family: var(--g-font-family-monospace);
   letter-spacing: 0.02em;
+}
+
+.party-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.party-cover {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic);
+}
+
+.party-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.party-link {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: var(--g-font-family-monospace);
+  color: var(--g-color-text-link);
+}
+
+.party-link:hover {
+  color: var(--g-color-text-link-hover);
 }
 
 @media (max-width: 640px) {
