@@ -162,6 +162,61 @@ func TestLaunchRulesAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestHostCanRemoveLostParticipant(t *testing.T) {
+	t.Parallel()
+
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	r.lostGrace = 10 * time.Millisecond
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, _, cancel, err := r.Subscribe("p2", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		state := r.Snapshot()
+		lost := false
+		for _, p := range state.Participants {
+			if p.PID == "p2" && p.Status == StatusLost {
+				lost = true
+			}
+		}
+		if lost {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("participant did not become lost")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	if err := r.KickLost("p1", "p2"); err != nil {
+		t.Fatalf("KickLost: %v", err)
+	}
+	state := r.Snapshot()
+	if len(state.Participants) != 1 || state.Participants[0].PID != "p1" {
+		t.Fatalf("participants = %+v", state.Participants)
+	}
+	// Повторный kick идемпотентен.
+	if err := r.KickLost("p1", "p2"); err != nil {
+		t.Fatalf("second KickLost: %v", err)
+	}
+
+	if _, err := r.Join("p3", "Вера"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.KickLost("p3", "p1"); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("non-host kick = %v, want ErrNotHost", err)
+	}
+	if err := r.KickLost("p1", "p1"); !errors.Is(err, ErrParticipantConnected) {
+		t.Fatalf("connected kick = %v, want ErrParticipantConnected", err)
+	}
+}
+
 func TestLaunchMarksEveryoneInGame(t *testing.T) {
 	t.Parallel()
 

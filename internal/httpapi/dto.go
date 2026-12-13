@@ -66,3 +66,14 @@ type inviteDTO struct {
 	ToUsername string `json:"toUsername"`
 	CreatedAt  string `json:"createdAt"`
 }
+
+// myRoomDTO — комната, в которой пользователь был (для блока «Ваши комнаты»).
+type myRoomDTO struct {
+	Code            string `json:"code"`
+	GameID          string `json:"gameId,omitempty"`
+	GameTitle       string `json:"gameTitle,omitempty"`
+	Participants    int    `json:"participants"`
+	MaxParticipants int    `json:"maxParticipants"`
+	IsPersistent    bool   `json:"isPersistent"`
+	UpdatedAt       string `json:"updatedAt"`
+}

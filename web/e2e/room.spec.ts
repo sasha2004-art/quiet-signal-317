@@ -172,8 +172,67 @@ test("оверлей гостя не закрывается сам, пауза �
   }
 });
 
-test("F5 хоста не передаёт роль в grace-периоде", async ({ browser }) => {
+test("recoveryMs: 3 замера восстановления SSE", async ({ browser }) => {
   const host = await newPage(browser);
+  const guest = await newPage(browser);
+  const runs: number[] = [];
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+
+    for (let i = 0; i < 3; i++) {
+      await guest.context.setOffline(true);
+      await expect(guest.page.getByTestId("connection-banner")).toContainText(
+        "Соединение потеряно",
+        { timeout: 10_000 }
+      );
+      await guest.page.waitForTimeout(500);
+      await guest.context.setOffline(false);
+
+      const banner = guest.page.getByTestId("connection-banner");
+      await expect(banner).toContainText("Восстановлено за", { timeout: 15_000 });
+      const text = await banner.innerText();
+      const match = text.match(/Восстановлено за (\d+) мс/);
+      if (match?.[1]) runs.push(Number(match[1]));
+
+      // Ждём, пока баннер исчезнет, прежде чем рвать связь снова.
+      await expect(banner).toHaveCount(0, { timeout: 10_000 });
+    }
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+
+  console.log(`RECOVERY_MS=${runs.join(",")}`);
+  expect(runs).toHaveLength(3);
+  expect(Math.max(...runs)).toBeLessThan(5000);
+});
+
+test("хост освобождает место потерявшего связь", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+
+    await guest.context.close();
+
+    const guestCard = host.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    const remove = guestCard.getByRole("button", { name: "Освободить" });
+    await expect(remove).toBeVisible({ timeout: 15_000 });
+    await remove.click();
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(1);
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("F5 хоста не передаёт роль в grace-периоде", async ({ browser }) => {  const host = await newPage(browser);
   const guest = await newPage(browser);
   try {
     const code = await createRoom(host.page);

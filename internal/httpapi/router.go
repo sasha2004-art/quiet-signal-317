@@ -19,9 +19,13 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 		store, err = db.New(cfg.DBPath)
 		if err != nil {
 			slog.Error("db.init", "err", err)
-		} else if recs, err := store.ListPersistentRooms(); err == nil {
-			for _, rec := range recs {
-				mgr.RestorePersistentRoom(rec.Code, rec.HostPID, rec.Name, rec.GameID)
+		} else {
+			// Без main некому создать writer — включаем персистентность тут.
+			mgr.SetPersister(db.NewRoomStateWriter(store, slog.Default()))
+			if recs, err := store.ListPersistentRooms(); err == nil {
+				for _, rec := range recs {
+					mgr.RestorePersistentRoom(rec.Code, rec.HostPID, rec.Name, rec.GameID)
+				}
 			}
 		}
 	}
@@ -37,6 +41,7 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 	mux.HandleFunc("POST /api/invites/{id}/dismiss", api.dismissInviteHandler)
 	mux.HandleFunc("GET /api/user/events", api.streamUserEvents)
 	mux.HandleFunc("POST /api/rooms", api.createRoom)
+	mux.HandleFunc("GET /api/rooms/mine", api.myRoomsHandler)
 	mux.HandleFunc("POST /api/rooms/{code}/join", api.joinRoom)
 	mux.HandleFunc("GET /api/rooms/{code}", api.getRoom)
 	mux.HandleFunc("GET /api/rooms/{code}/events", api.streamEvents)
@@ -48,6 +53,7 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 	mux.HandleFunc("POST /api/rooms/{code}/in-game", api.setInGame)
 	mux.HandleFunc("POST /api/rooms/{code}/game-time", api.updateGameTime)
 	mux.HandleFunc("POST /api/rooms/{code}/invite", api.inviteUser)
+	mux.HandleFunc("POST /api/rooms/{code}/kick", api.kickParticipant)
 	mux.HandleFunc("POST /api/rooms/{code}/leave", api.leaveRoom)
 	mux.HandleFunc("GET /api/catalog", api.catalogHandler)
 	mux.HandleFunc("POST /api/catalog/add", api.addGameHandler)

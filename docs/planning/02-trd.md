@@ -101,6 +101,8 @@ flowchart LR
 | `POST` | `/api/rooms/{code}/ready` | `{ "ready": bool, "commandId" }` | `200 { "seq" }` | `401`, `403 not_member`, `429` |
 | `POST` | `/api/rooms/{code}/launch` | `{ "expectedVersion", "commandId" }` | `200 { "launchId", "gameUrl", "seq" }` | `403 forbidden_not_host`, `409 stale_version`, `409 not_all_ready`, `429` |
 | `POST` | `/api/rooms/{code}/leave` | `{ "commandId" }` | `204` | `401`, `404` |
+| `POST` | `/api/rooms/{code}/kick` | `{ "pid" }` | `204` | `403 forbidden_not_host`, `409 participant_connected` |
+| `GET` | `/api/rooms/mine` | — | `200 { "rooms": [...] }` | — |
 | `GET` | `/api/rooms/{code}/log` | `?limit=100` | `200 { "events": [...] }` | `404` |
 | `GET` | `/api/catalog` | — | `200 { "games": [...] }` | — |
 | `GET` | `/api/auth/yandex` | `?returnTo=/...` | `302` на `oauth.yandex.ru` | `404 auth_disabled` |
@@ -157,6 +159,7 @@ flowchart LR
 | `no_game` | 409 | Попытка launch без выбранной игры |
 | `too_many_rooms` | 409 | У одного хоста уже 3 постоянные комнаты |
 | `user_busy` | 409 | Получатель инвайта уже играет в другой комнате |
+| `participant_connected` | 409 | Хост пытается освободить место участника, который в сети |
 | `rate_limited` | 429 | > `RATE_LIMIT_RPS` с одного `pid` (+ `Retry-After: 1`) |
 | `internal` | 500 | Всё остальное; детали только в лог, не в тело |
 
@@ -537,7 +540,8 @@ E2E использует `webServer` в `web/playwright.config.ts`: Playwright �
 6. Локально — 6 SSE-соединений на origin (HTTP/1.1); публично HTTP/2 снимает лимит.
 7. Два окна одного браузера = один участник (общая cookie). Демо — окно + инкогнито.
 8. `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` не реализованы: IP клиента не используется.
-9. `/log` не проверяет членство; `leave` не использует `commandId` для идемпотентности.
+9. `leave` идемпотентен, `/log` требует членства. Открыты: подпись `pid`, политика lost,
+   IP-rate-limit.
 10. Caddyfile/unit/`room-deploy` устанавливаются вручную; workflow деплоит только бинарник.
 
 ## 14. Соответствие критериям жюри

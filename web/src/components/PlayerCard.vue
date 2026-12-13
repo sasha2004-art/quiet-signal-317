@@ -4,6 +4,7 @@ import type { Participant } from "../api/types";
 import { formatGameTime } from "../composables/useGameTimer";
 import GAvatar from "./gravity/GAvatar.vue";
 import GBox from "./gravity/GBox.vue";
+import GButton from "./gravity/GButton.vue";
 import GFlex from "./gravity/GFlex.vue";
 import GIcon from "./gravity/GIcon.vue";
 import GLabel from "./gravity/GLabel.vue";
@@ -14,6 +15,11 @@ const props = defineProps<{
   roomCode: string;
   isSelf: boolean;
   isHost: boolean;
+  canRemove?: boolean;
+}>();
+
+const emit = defineEmits<{
+  (e: "remove"): void;
 }>();
 
 const statusLabel = computed(() => {
@@ -97,6 +103,16 @@ watch(
         </GFlex>
       </GFlex>
     </GFlex>
+
+    <GButton
+      v-if="canRemove"
+      view="flat-danger"
+      size="s"
+      :title="`Освободить место ${participant.name}`"
+      @click="emit('remove')"
+    >
+      Освободить
+    </GButton>
   </GFlex>
 </template>
 

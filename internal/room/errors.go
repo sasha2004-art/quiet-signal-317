@@ -15,4 +15,6 @@ var (
 	ErrNoGame       = errors.New("game is not selected")
 	ErrUserBusy     = errors.New("пользователь уже находится в игре в другой комнате")
 	ErrTooManyRooms = errors.New("too many persistent rooms")
+	// ErrParticipantConnected — нельзя освободить место участника, который в сети.
+	ErrParticipantConnected = errors.New("participant is connected")
 )

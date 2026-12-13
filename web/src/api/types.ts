@@ -65,6 +65,16 @@ export interface Invite {
   createdAt: string;
 }
 
+export interface MyRoom {
+  code: string;
+  gameId?: string;
+  gameTitle?: string;
+  participants: number;
+  maxParticipants: number;
+  isPersistent: boolean;
+  updatedAt: string;
+}
+
 export interface Room {
   code: string;
   version: number;

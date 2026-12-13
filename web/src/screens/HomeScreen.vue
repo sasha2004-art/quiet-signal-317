@@ -13,6 +13,8 @@ import GCheckbox from "../components/gravity/GCheckbox.vue";
 import GIcon from "../components/gravity/GIcon.vue";
 import GText from "../components/gravity/GText.vue";
 import GTextInput from "../components/gravity/GTextInput.vue";
+import type { MyRoom } from "../api/types";
+import { api } from "../api/client";
 import { useAuth } from "../composables/useAuth";
 
 const props = defineProps<{
@@ -34,6 +36,7 @@ const name = ref(props.initialName);
 const code = ref(props.initialCode);
 const isPersistent = ref(false);
 const localError = ref("");
+const myRooms = ref<MyRoom[]>([]);
 
 onMounted(() => {
   void checkAuth().then((account) => {
@@ -41,6 +44,14 @@ onMounted(() => {
       name.value = account.displayName;
     }
   });
+  void api
+    .myRooms()
+    .then((res) => {
+      myRooms.value = res?.rooms ?? [];
+    })
+    .catch(() => {
+      myRooms.value = [];
+    });
 });
 
 watch(
@@ -126,6 +137,12 @@ function handleJoin() {
     return;
   }
   emit("join", roomCode, clean);
+}
+
+function resumeRoom(room: MyRoom) {
+  const clean = validateName();
+  if (!clean) return;
+  emit("join", room.code, clean);
 }
 </script>
 
@@ -306,6 +323,33 @@ function handleJoin() {
             </div>
           </GCol>
         </GRow>
+
+        <GFlex v-if="myRooms.length" direction="column" gap="spacing-3">
+          <GText as="h2" variant="header-1">Ваши комнаты</GText>
+          <GRow gap="spacing-3">
+            <GCol v-for="room in myRooms" :key="room.code" :size="{ xs: 12, m: 6 }">
+              <GCard size="m">
+                <GFlex direction="column" gap="spacing-2" padding="spacing-4">
+                  <GText variant="subheader-2">
+                    {{ room.gameTitle || `Комната ${room.code}` }}
+                  </GText>
+                  <GText variant="body-1" color="secondary">
+                    #{{ room.code }} · {{ room.participants }} из {{ room.maxParticipants }}
+                    <template v-if="room.isPersistent"> · постоянная</template>
+                  </GText>
+                  <GButton
+                    view="outlined"
+                    size="m"
+                    :data-testid="`resume-${room.code}`"
+                    @click="resumeRoom(room)"
+                  >
+                    Вернуться
+                  </GButton>
+                </GFlex>
+              </GCard>
+            </GCol>
+          </GRow>
+        </GFlex>
 
         <GAlert
           v-if="localError || error || authError"
