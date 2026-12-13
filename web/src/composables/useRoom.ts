@@ -127,7 +127,9 @@ export function useRoom(initial: Snapshot) {
       room.value.participants.length >= 2 &&
       room.value.participants.every((p) => p.status === "connected" && p.ready)
   );
-  const canLaunch = computed(() => isHost.value && allReady.value && !busy.value);
+  const canLaunch = computed(
+    () => isHost.value && !!room.value.gameId && allReady.value && !busy.value
+  );
 
   const launchReason = computed(() => {
     if (room.value.participants.length < 2) return "Ждём второго игрока";
@@ -180,6 +182,12 @@ export function useRoom(initial: Snapshot) {
   }
 
   function applySnapshot(snapshot: Snapshot) {
+    if (snapshot.seq < seq.value) {
+      // SSE уже принёс более новые события: не откатываем состояние,
+      // но берём версию для ретрая команды.
+      room.value.version = Math.max(room.value.version, snapshot.room.version);
+      return;
+    }
     room.value = snapshot.room;
     you.value = snapshot.you;
     games.value = snapshot.games;
@@ -397,7 +405,17 @@ export function useRoom(initial: Snapshot) {
     busy.value = true;
     error.value = null;
     try {
-      return await fn();
+      try {
+        return await fn();
+      } catch (err) {
+        // stale_version не мутирует состояние: применяем свежий снапшот
+        // и один раз повторяем команду с новой версией.
+        if (err instanceof ApiError && err.code === "stale_version" && err.snapshot) {
+          applySnapshot(err.snapshot);
+          return await fn();
+        }
+        throw err;
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         error.value = err.message;

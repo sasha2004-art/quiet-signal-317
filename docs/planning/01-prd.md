@@ -12,7 +12,9 @@
 
 > **Реализовано в v0.5.0:** Core Loop, host-only правила, ready/lost, launch, host transfer,
 > SSE snapshot/replay, F5/offline recovery, идемпотентность, журнал, публичный стенд.
-> **Не входит:** Yandex ID, persistence, 3+ UI, чат, mobile, admin mode.
+> **Реализовано в v0.6–v0.7:** Яндекс ID, чат/инвайты, постоянные комнаты,
+> SQLite-персистентность комнат/сессий/каталога, автопарсинг сессионных игр Яндекса.
+> **Вне MVP:** 3+ UI, mobile, admin mode.
 > Актуальный UI — [`docs/design/ui-reference.md`](../design/ui-reference.md).
 
 ---

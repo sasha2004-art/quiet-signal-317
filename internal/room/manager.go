@@ -11,6 +11,7 @@ type Manager struct {
 	ttl             time.Duration
 	maxParticipants int
 	now             func() time.Time
+	persist         Persister
 }
 
 func NewManager(ttl time.Duration, maxParticipants int) *Manager {
@@ -28,7 +29,10 @@ func NewManager(ttl time.Duration, maxParticipants int) *Manager {
 	}
 }
 
-const maxParticipantsDefault = 8
+const (
+	maxParticipantsDefault = 8
+	maxPersistentPerHost   = 3
+)
 
 func (m *Manager) Create(hostPID, name string, isPersistent bool) (*Room, error) {
 	return m.CreateWithAvatar(hostPID, name, "", isPersistent)
@@ -41,20 +45,35 @@ func (m *Manager) CreateWithAvatar(hostPID, name, avatarURL string, isPersistent
 	}
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
+	if isPersistent {
+		count := 0
+		for _, existing := range m.rooms {
+			if persistent, owner := existing.persistentOwner(); persistent && owner == hostPID {
+				count++
+			}
+		}
+		if count >= maxPersistentPerHost {
+			m.mu.Unlock()
+			return nil, ErrTooManyRooms
+		}
+	}
 	for i := 0; i < 10; i++ {
-		code, err := NewCode()
-		if err != nil {
-			return nil, err
+		code, codeErr := NewCode()
+		if codeErr != nil {
+			m.mu.Unlock()
+			return nil, codeErr
 		}
 		if _, exists := m.rooms[code]; exists {
 			continue
 		}
 		r := newRoomWithAvatar(code, hostPID, clean, avatarURL, m.maxParticipants, isPersistent, m.now)
+		r.persist = m.persist
 		m.rooms[code] = r
+		m.mu.Unlock()
+		r.persistNow()
 		return r, nil
 	}
+	m.mu.Unlock()
 	return nil, ErrRoomNotFound
 }
 
@@ -70,23 +89,39 @@ func (m *Manager) Get(code string) (*Room, error) {
 
 func (m *Manager) Delete(code string) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	_, existed := m.rooms[code]
 	delete(m.rooms, code)
+	persist := m.persist
+	m.mu.Unlock()
+
+	if existed && persist != nil {
+		persist.Delete(code)
+	}
 }
 
 func (m *Manager) GC() int {
 	now := m.now()
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	removed := 0
+	removed := make([]string, 0)
 	for code, r := range m.rooms {
+		// Открытые SSE-потоки держат комнату живой даже без команд.
+		if r.Streams() > 0 {
+			continue
+		}
 		if !r.isPersistent && now.Sub(r.idleSince()) > m.ttl {
 			delete(m.rooms, code)
-			removed++
+			removed = append(removed, code)
 		}
 	}
-	return removed
+	persist := m.persist
+	m.mu.Unlock()
+
+	if persist != nil {
+		for _, code := range removed {
+			persist.Delete(code)
+		}
+	}
+	return len(removed)
 }
 
 func (m *Manager) Stats() (rooms, streams int) {
@@ -128,6 +163,7 @@ func (m *Manager) RestorePersistentRoom(code, hostPID, name, gameID string) *Roo
 	if gameID != "" {
 		r.gameID = gameID
 	}
+	r.persist = m.persist
 	m.rooms[code] = r
 	return r
 }

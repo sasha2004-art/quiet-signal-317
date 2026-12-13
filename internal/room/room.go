@@ -54,7 +54,9 @@ type State struct {
 	Participants []Participant `json:"participants"`
 	ChatMessages []ChatMessage `json:"chatMessages"`
 	IsPersistent bool          `json:"isPersistent"`
-	Seq          int64         `json:"seq"`
+	// MaxParticipants нужен UI, чтобы не хардкодить «3 места».
+	MaxParticipants int   `json:"maxParticipants"`
+	Seq             int64 `json:"seq"`
 }
 
 type Room struct {
@@ -77,9 +79,16 @@ type Room struct {
 	seq              int64
 	events           []Event
 	subs             map[string][]chan Event
+	lostTimers       map[string]*time.Timer
+	lostGrace        time.Duration
 	maxParticipants  int
 	now              func() time.Time
+	persist          Persister
 }
+
+// lostGracePeriod — окно, в которое F5/переподключение не считается выходом.
+// Иначе хост, обновивший страницу, теряет роль за доли секунды.
+const lostGracePeriod = 4 * time.Second
 
 func newRoom(code, hostPID, hostName string, maxParticipants int, isPersistent bool, now func() time.Time) *Room {
 	return newRoomWithAvatar(code, hostPID, hostName, "", maxParticipants, isPersistent, now)
@@ -98,6 +107,8 @@ func newRoomWithAvatar(code, hostPID, hostName, hostAvatarURL string, maxPartici
 		byPID:            make(map[string]*Participant),
 		historyGameTimes: make(map[string]map[string]int64),
 		subs:             make(map[string][]chan Event),
+		lostTimers:       make(map[string]*time.Timer),
+		lostGrace:        lostGracePeriod,
 		maxParticipants:  maxParticipants,
 		now:              now,
 	}
@@ -133,7 +144,17 @@ func (r *Room) Snapshot() State {
 func (r *Room) snapshotLocked() State {
 	participants := make([]Participant, 0, len(r.participants))
 	for _, p := range r.participants {
-		participants = append(participants, *p)
+		cp := *p
+		// GameTimes — живая map комнаты; наружу и в async-персистер
+		// отдаём только копию, иначе получаем concurrent map read/write.
+		if p.GameTimes != nil {
+			gt := make(map[string]int64, len(p.GameTimes))
+			for gameID, seconds := range p.GameTimes {
+				gt[gameID] = seconds
+			}
+			cp.GameTimes = gt
+		}
+		participants = append(participants, cp)
 	}
 
 	chatMessages := make([]ChatMessage, len(r.chatMessages))
@@ -151,26 +172,29 @@ func (r *Room) snapshotLocked() State {
 	}
 
 	return State{
-		Code:         r.code,
-		Version:      r.version,
-		HostPID:      r.hostPID,
-		GameID:       gameID,
-		Launch:       launch,
-		CreatedAt:    r.createdAt,
-		Participants: participants,
-		ChatMessages: chatMessages,
-		IsPersistent: r.isPersistent,
-		Seq:          r.seq,
+		Code:            r.code,
+		Version:         r.version,
+		HostPID:         r.hostPID,
+		GameID:          gameID,
+		Launch:          launch,
+		CreatedAt:       r.createdAt,
+		Participants:    participants,
+		ChatMessages:    chatMessages,
+		IsPersistent:    r.isPersistent,
+		MaxParticipants: r.maxParticipants,
+		Seq:             r.seq,
 	}
 }
 
 func (r *Room) BroadcastCatalogUpdated(actorPID string, games any) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.version++
+	// Каталог не входит в optimistic-lock состояние: version не меняем,
+	// иначе selectGame сразу после addGame ловит ложный stale_version.
 	r.appendEventLocked(EventCatalogUpdated, actorPID, map[string]any{
 		"games": games,
 	}, true)
+	r.persistLocked()
 }
 
 func (r *Room) Join(pid, rawName string) (State, error) {
@@ -204,6 +228,7 @@ func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 		if r.hostPID == "" || r.byPID[r.hostPID] == nil {
 			r.transferHostLocked()
 		}
+		r.persistLocked()
 		return r.snapshotLocked(), nil
 	}
 
@@ -236,6 +261,7 @@ func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 	if r.hostPID == "" || r.byPID[r.hostPID] == nil {
 		r.transferHostLocked()
 	}
+	r.persistLocked()
 	return r.snapshotLocked(), nil
 }
 
@@ -268,6 +294,10 @@ func (r *Room) Leave(pid string) (bool, error) {
 		close(ch)
 	}
 	delete(r.subs, pid)
+	if t, ok := r.lostTimers[pid]; ok {
+		t.Stop()
+		delete(r.lostTimers, pid)
+	}
 	delete(r.byPID, pid)
 	r.participants = append(r.participants[:idx], r.participants[idx+1:]...)
 	r.version++
@@ -276,6 +306,7 @@ func (r *Room) Leave(pid string) (bool, error) {
 	if r.hostPID == pid {
 		r.transferHostLocked()
 	}
+	r.persistLocked()
 	return len(r.participants) == 0, nil
 }
 
@@ -283,6 +314,13 @@ func (r *Room) IsPersistent() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.isPersistent
+}
+
+// persistentOwner отдаёт неизменяемые после создания признаки комнаты.
+func (r *Room) persistentOwner() (bool, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.isPersistent, r.originalHostPID
 }
 
 func (r *Room) IsEmpty() bool {
@@ -339,7 +377,11 @@ func (r *Room) SetParticipantUsername(pid, username string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if p := r.byPID[pid]; p != nil {
-		p.Username = strings.TrimSpace(username)
+		trimmed := strings.TrimSpace(username)
+		if p.Username != trimmed {
+			p.Username = trimmed
+			r.persistLocked()
+		}
 	}
 }
 
@@ -355,6 +397,16 @@ func (r *Room) ContainsUser(username string) bool {
 		}
 	}
 	return false
+}
+
+// HasParticipant проверяет членство, не отдавая состояние комнаты.
+func (r *Room) HasParticipant(pid string) bool {
+	if pid == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byPID[pid] != nil
 }
 
 func (r *Room) idleSince() time.Time {

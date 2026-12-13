@@ -75,6 +75,9 @@ export const api = {
   getPendingInvites() {
     return request<{ invites: Invite[] }>("/api/invites/pending");
   },
+  dismissInvite(id: string) {
+    return post<void>(`/api/invites/${encodeURIComponent(id)}/dismiss`, {});
+  },
 
   // Catalog
   addGame(urlOrAppId: string, title?: string, roomCode?: string) {

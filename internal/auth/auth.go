@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"strings"
 	"sync"
@@ -43,6 +44,21 @@ type Config struct {
 	SessionTTL time.Duration
 	PendingTTL time.Duration
 	Now        func() time.Time
+	// Store сохраняет аккаунты и сессии между перезапусками. nil — только память.
+	Store Store
+}
+
+// Store — минимальное хранилище аккаунтов и сессий (реализуется internal/db).
+// Все методы вызываются вне мьютекса сервиса, поэтому могут делать I/O.
+type Store interface {
+	SaveAccount(account Account) error
+	GetAccount(id string) (Account, bool, error)
+	ListAccounts() ([]Account, error)
+	SaveSession(session Session) error
+	GetSession(id string) (Session, bool, error)
+	ListSessions() ([]Session, error)
+	DeleteSession(id string) error
+	DeleteExpiredSessions(before time.Time) error
 }
 
 // Service — OAuth-вход и серверные сессии. Токены Яндекса живут только
@@ -52,6 +68,7 @@ type Service struct {
 	sessionTTL time.Duration
 	pendingTTL time.Duration
 	now        func() time.Time
+	store      Store
 
 	mu       sync.Mutex
 	accounts map[string]Account // Account.ID -> Account
@@ -78,10 +95,39 @@ func NewService(cfg Config) (*Service, error) {
 		sessionTTL: cfg.SessionTTL,
 		pendingTTL: cfg.PendingTTL,
 		now:        cfg.Now,
+		store:      cfg.Store,
 		accounts:   make(map[string]Account),
 		sessions:   make(map[string]Session),
 		pending:    make(map[string]PendingAuth),
 	}, nil
+}
+
+// LoadCache подтягивает аккаунты и живые сессии из хранилища.
+// Вызывать после NewService; ошибки не фатальны — сервис работает из памяти.
+func (s *Service) LoadCache() {
+	if s.store == nil {
+		return
+	}
+	accounts, err := s.store.ListAccounts()
+	if err != nil {
+		slog.Warn("auth.store.accounts", "err", err)
+	}
+	sessions, err := s.store.ListSessions()
+	if err != nil {
+		slog.Warn("auth.store.sessions", "err", err)
+	}
+
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, account := range accounts {
+		s.accounts[account.ID] = account
+	}
+	for _, session := range sessions {
+		if now.Before(session.ExpiresAt) {
+			s.sessions[session.ID] = session
+		}
+	}
 }
 
 func (s *Service) SessionTTL() time.Duration { return s.sessionTTL }
@@ -148,22 +194,55 @@ func (s *Service) Finish(ctx context.Context, code, state string) (Session, Acco
 	s.sessions[session.ID] = session
 	s.mu.Unlock()
 
+	if s.store != nil {
+		if err := s.store.SaveAccount(account); err != nil {
+			slog.Warn("auth.store.save_account", "err", err)
+		}
+		if err := s.store.SaveSession(session); err != nil {
+			slog.Warn("auth.store.save_session", "err", err)
+		}
+	}
+
 	return session, account, pending.ReturnTo, nil
 }
 
 func (s *Service) AccountBySession(id string) (Account, bool) {
+	now := s.now()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	session, ok := s.sessions[id]
-	if !ok {
-		return Account{}, false
-	}
-	if s.now().After(session.ExpiresAt) {
+	if ok && now.After(session.ExpiresAt) {
 		delete(s.sessions, id)
+		ok = false
+	}
+	if ok {
+		if account, exists := s.accounts[session.AccountID]; exists {
+			s.mu.Unlock()
+			return account, true
+		}
+	}
+	store := s.store
+	s.mu.Unlock()
+
+	if store == nil {
 		return Account{}, false
 	}
-	account, ok := s.accounts[session.AccountID]
-	return account, ok
+
+	// Fallback в БД: сессия могла быть создана другим процессом или
+	// подхвачена после рестарта, когда кэш ещё не наполнен.
+	storedSession, found, err := store.GetSession(id)
+	if err != nil || !found || now.After(storedSession.ExpiresAt) {
+		return Account{}, false
+	}
+	account, found, err := store.GetAccount(storedSession.AccountID)
+	if err != nil || !found {
+		return Account{}, false
+	}
+
+	s.mu.Lock()
+	s.sessions[storedSession.ID] = storedSession
+	s.accounts[account.ID] = account
+	s.mu.Unlock()
+	return account, true
 }
 
 // Accounts возвращает аккаунты, известные сервису (для списка инвайтов).
@@ -194,13 +273,17 @@ func (s *Service) Logout(id string) {
 	s.mu.Lock()
 	delete(s.sessions, id)
 	s.mu.Unlock()
+	if s.store != nil {
+		if err := s.store.DeleteSession(id); err != nil {
+			slog.Warn("auth.store.delete_session", "err", err)
+		}
+	}
 }
 
 // GC удаляет просроченные сессии и pending-записи.
 func (s *Service) GC() {
 	now := s.now()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for id, session := range s.sessions {
 		if now.After(session.ExpiresAt) {
 			delete(s.sessions, id)
@@ -209,6 +292,13 @@ func (s *Service) GC() {
 	for state, pending := range s.pending {
 		if now.After(pending.ExpiresAt) {
 			delete(s.pending, state)
+		}
+	}
+	s.mu.Unlock()
+
+	if s.store != nil {
+		if err := s.store.DeleteExpiredSessions(now); err != nil {
+			slog.Warn("auth.store.gc", "err", err)
 		}
 	}
 }

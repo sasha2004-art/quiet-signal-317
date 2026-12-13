@@ -205,6 +205,91 @@ func TestYandexSourceOnlyOnline(t *testing.T) {
 	}
 }
 
+func TestYandexSourceMultipleSessionTags(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/catalogue/v2/get_games" {
+			writeTestJSON(t, w, map[string]any{"games": []any{}})
+			return
+		}
+		if r.URL.Path != "/catalogue/v2/feed/" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("page_id") != "" {
+			t.Errorf("page_id must be empty on first page")
+		}
+		var feed string
+		switch r.URL.Query().Get("tag_id") {
+		case "177":
+			feed = `{"feed":[{"type":"game","data":{"appID":1,"appSlug":"one","title":"Multi","ratingCount":100,"tagIDs":[177,196]}},
+			                   {"type":"game","data":{"appID":2,"appSlug":"promo","title":"Promo no tag","ratingCount":500,"tagIDs":[196]}}]}`
+		case "957":
+			feed = `{"feed":[{"type":"game","data":{"appID":3,"appSlug":"coop","title":"Coop","ratingCount":300,"tagIDs":[957,177]}},
+			                   {"type":"game","data":{"appID":4,"appSlug":"not-coop","title":"Not coop","ratingCount":400,"tagIDs":[177]}},
+			                   {"type":"game","data":{"appID":1,"appSlug":"one","title":"Multi","ratingCount":100,"tagIDs":[177,196]}}]}`
+		case "98":
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		default:
+			t.Errorf("unexpected tag_id %q", r.URL.Query().Get("tag_id"))
+			http.NotFound(w, r)
+			return
+		}
+		writeTestJSON(t, w, json.RawMessage(feed))
+	}))
+	defer srv.Close()
+
+	source := NewYandexSource(YandexConfig{
+		BaseURL:  srv.URL,
+		TagIDs:   []int{177, 957, 98},
+		MaxGames: 5,
+		Delay:    time.Millisecond,
+		Timeout:  time.Second,
+	})
+	games, err := source.Games(context.Background())
+	if err != nil {
+		t.Fatalf("Games: %v", err)
+	}
+	// Один тег упал — остальные работают. Промо без нужного тега отфильтровано.
+	if len(games) != 2 {
+		t.Fatalf("games = %d, want 2: %+v", len(games), games)
+	}
+	if games[0].ID != "3" || games[1].ID != "1" {
+		t.Fatalf("order = %s, %s; want 3, 1", games[0].ID, games[1].ID)
+	}
+}
+
+func TestYandexSourceMinRatingCount(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeTestJSON(t, w, json.RawMessage(`{"feed":[
+			{"type":"game","data":{"appID":1,"appSlug":"popular","title":"Popular","ratingCount":500,"tagIDs":[177]}},
+			{"type":"game","data":{"appID":2,"appSlug":"empty","title":"No ratings","ratingCount":0,"tagIDs":[177]}}
+		]}`))
+	}))
+	defer srv.Close()
+
+	source := NewYandexSource(YandexConfig{
+		BaseURL:        srv.URL,
+		TagIDs:         []int{177},
+		MaxGames:       5,
+		MinRatingCount: 100,
+		Delay:          time.Millisecond,
+		Timeout:        time.Second,
+	})
+	games, err := source.Games(context.Background())
+	if err != nil {
+		t.Fatalf("Games: %v", err)
+	}
+	if len(games) != 1 || games[0].ID != "1" {
+		t.Fatalf("games = %+v, want only popular", games)
+	}
+}
+
 type fakeSource struct {
 	name  string
 	games []Game
@@ -267,6 +352,24 @@ func TestCatalogRefreshSwapsGames(t *testing.T) {
 	// игру после refresh, даже если её нет в текущей витрине.
 	if _, ok := cat.Get(oldID); !ok {
 		t.Fatalf("old game %q should stay known for launch", oldID)
+	}
+}
+
+func TestAddFromYandexURLRejectsForeignHost(t *testing.T) {
+	t.Parallel()
+
+	cat, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{
+		"https://evil.example/games/app/123",
+		"http://127.0.0.1:8080/admin",
+		"javascript:alert(1)",
+	} {
+		if _, err := cat.AddFromYandexURL(raw, "Hack"); err == nil {
+			t.Fatalf("AddFromYandexURL(%q) = nil error, want rejection", raw)
+		}
 	}
 }
 

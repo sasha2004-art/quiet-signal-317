@@ -14,12 +14,13 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   webServer: {
-    command: "cd .. && make build && CATALOG_SOURCE=static AUTH_ENABLED=false exec ./bin/room",
+    command:
+      "cd .. && make build && CATALOG_SOURCE=static AUTH_ENABLED=false DB_PATH=:memory: exec ./bin/room",
     url: "http://127.0.0.1:8080/api/healthz",
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
     // E2E работают на встроенном snapshot, без сети, OAuth и случайного порядка.
-    env: { CATALOG_SOURCE: "static", AUTH_ENABLED: "false" },
+    env: { CATALOG_SOURCE: "static", AUTH_ENABLED: "false", DB_PATH: ":memory:" },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

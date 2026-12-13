@@ -24,7 +24,9 @@ build: web build-go
 web:
 	$(PNPM) --dir $(WEB_DIR) install --frozen-lockfile
 	$(PNPM) --dir $(WEB_DIR) build
+	rm -rf $(EMBED_DIR)
 	mkdir -p $(EMBED_DIR)
+	touch $(EMBED_DIR)/.gitkeep
 	cp -r $(WEB_DIR)/dist/. $(EMBED_DIR)/
 
 build-go:

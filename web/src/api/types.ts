@@ -74,6 +74,8 @@ export interface Room {
   createdAt: string;
   participants: Participant[];
   chatMessages: ChatMessage[];
+  isPersistent: boolean;
+  maxParticipants: number;
   seq: number;
 }
 

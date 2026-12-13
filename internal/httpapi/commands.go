@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -9,6 +10,20 @@ import (
 	"github.com/sasha2004-art/quiet-signal-317/internal/db"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
+
+func (a *API) writeCommandError(w http.ResponseWriter, r *http.Request, rm *room.Room, pid string, err error) {
+	switch {
+	case errors.Is(err, room.ErrNotMember),
+		errors.Is(err, room.ErrNotConnected),
+		errors.Is(err, room.ErrNoGame),
+		errors.Is(err, room.ErrNotHost),
+		errors.Is(err, room.ErrStaleVersion),
+		errors.Is(err, room.ErrNotAllReady):
+		a.writeRoomError(w, r, rm, pid, err)
+	default:
+		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+	}
+}
 
 func (a *API) changeGame(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -139,6 +154,10 @@ func (a *API) sendChat(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
 		return
 	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
 	rm, err := a.mgr.Get(r.PathValue("code"))
 	if err != nil {
 		a.writeRoomError(w, r, nil, pid, err)
@@ -146,7 +165,7 @@ func (a *API) sendChat(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := rm.SendChatMessage(pid, req.Text)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+		a.writeCommandError(w, r, rm, pid, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"seq": res.Seq, "version": res.Version})
@@ -165,6 +184,10 @@ func (a *API) setInGame(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
 		return
 	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
 	rm, err := a.mgr.Get(r.PathValue("code"))
 	if err != nil {
 		a.writeRoomError(w, r, nil, pid, err)
@@ -172,7 +195,7 @@ func (a *API) setInGame(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := rm.SetInGame(pid, req.InGame)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+		a.writeCommandError(w, r, rm, pid, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"seq": res.Seq, "version": res.Version})
@@ -191,6 +214,10 @@ func (a *API) updateGameTime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
 		return
 	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
 	rm, err := a.mgr.Get(r.PathValue("code"))
 	if err != nil {
 		a.writeRoomError(w, r, nil, pid, err)
@@ -198,7 +225,7 @@ func (a *API) updateGameTime(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := rm.UpdateGameTime(pid, req.AddSeconds)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+		a.writeCommandError(w, r, rm, pid, err)
 		return
 	}
 	if state := rm.Snapshot(); state.GameID != nil {
@@ -224,6 +251,10 @@ func (a *API) inviteUser(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
 		return
 	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
 	rm, err := a.mgr.Get(r.PathValue("code"))
 	if err != nil {
 		a.writeRoomError(w, r, nil, pid, err)
@@ -237,8 +268,12 @@ func (a *API) inviteUser(w http.ResponseWriter, r *http.Request) {
 
 	res, err := rm.InviteUser(pid, req.ToUsername)
 	if err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+		a.writeCommandError(w, r, rm, pid, err)
 		return
+	}
+	inviteID, _ := res.Data.(string)
+	if inviteID == "" {
+		inviteID = fmt.Sprintf("inv_%d_%s", time.Now().UnixNano(), req.ToUsername)
 	}
 
 	pName := "Игрок"
@@ -252,7 +287,7 @@ func (a *API) inviteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	inv := &db.Invite{
-		ID:         fmt.Sprintf("inv_%d_%s", time.Now().UnixNano(), req.ToUsername),
+		ID:         inviteID,
 		RoomCode:   rm.Code(),
 		FromPID:    pid,
 		FromName:   pName,

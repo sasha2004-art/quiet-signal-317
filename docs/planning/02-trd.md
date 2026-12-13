@@ -155,6 +155,8 @@ flowchart LR
 | `not_all_ready` | 409 | Запуск при неготовых/отключённых участниках; в ответе — кто мешает |
 | `not_connected` | 409 | `ready` от участника со статусом `lost` |
 | `no_game` | 409 | Попытка launch без выбранной игры |
+| `too_many_rooms` | 409 | У одного хоста уже 3 постоянные комнаты |
+| `user_busy` | 409 | Получатель инвайта уже играет в другой комнате |
 | `rate_limited` | 429 | > `RATE_LIMIT_RPS` с одного `pid` (+ `Retry-After: 1`) |
 | `internal` | 500 | Всё остальное; детали только в лог, не в тело |
 
@@ -418,7 +420,11 @@ WantedBy=multi-user.target
 | `ALLOWED_ORIGINS` | `http://127.0.0.1:8080,http://localhost:8080` | `https://{$ROOM_DOMAIN}` | Проверка `Origin` |
 | `CATALOG_SOURCE` | `yandex` | `yandex` | `static` — встроенный snapshot без сети |
 | `YANDEX_CATALOG_MAX_GAMES` | `5` | `5` | Сколько игр отдавать в каталог (карусель UI) |
-| `YANDEX_CATALOG_REFRESH` | `0` | `0` | `0` — один раз при старте; `1h` — периодически |
+| `YANDEX_CATALOG_TAGS` | `177,957` | `177,957` | Сессионные теги: мультиплеер и кооперативные |
+| `YANDEX_CATALOG_MAX_PAGES` | `2` | `2` | Страниц ленты на каждый тег |
+| `YANDEX_CATALOG_MIN_RATINGS` | `0` | `0` | Минимум оценок у игры (0 — без фильтра) |
+| `YANDEX_CATALOG_REFRESH` | `30m` | `30m` | `0` — один раз при старте; иначе периодический refresh |
+| `DB_PATH` | `./data/quiet_signal.db` | `/var/lib/room/quiet_signal.db` | SQLite: комнаты, сессии входа, кэш каталога |
 | `AUTH_ENABLED` | `false` | `true` | Включает вход через Яндекс ID |
 | `YANDEX_OAUTH_CLIENT_ID` | — | из OAuth-приложения | Публичный идентификатор |
 | `YANDEX_OAUTH_CLIENT_SECRET` | — | из OAuth-приложения | Секрет, только в env |
@@ -449,9 +455,12 @@ ALLOWED_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
 
 # Каталог Яндекс Игр
 CATALOG_SOURCE=yandex
-YANDEX_CATALOG_TAG=177
+YANDEX_CATALOG_TAGS=177,957
 YANDEX_CATALOG_MAX_GAMES=5
-YANDEX_CATALOG_REFRESH=0
+YANDEX_CATALOG_REFRESH=30m
+
+# Хранилище
+DB_PATH=./data/quiet_signal.db
 
 # Яндекс ID OAuth (секрет не коммитим)
 AUTH_ENABLED=false
@@ -519,9 +528,9 @@ E2E использует `webServer` в `web/playwright.config.ts`: Playwright �
 
 ## 13. Явные ограничения v0.5
 
-1. Состояние только в памяти: рестарт сервера (в том числе деплой) = потеря комнат (`404` + empty state).
-   Восстановление — R2.
-2. Одна нода, без sticky sessions и Redis. Публичный контур не рассчитан на нагрузку больше демо.
+1. Комнаты, чат и входы Яндекс ID сохраняются в SQLite и восстанавливаются после рестарта.
+   SSE-соединения рвутся: участники на время реконнекта видны как `lost`, `ready` сбрасывается.
+2. Одна нода, без sticky sessions и Redis. SQLite рассчитан на один процесс.
 3. HTTPS терминируется Caddy; приложение TLS не умеет и слушает только loopback.
 4. Синхронизации внутри игры нет: открываем одну и ту же страницу, но партии не связываем.
 5. Попап у гостя может быть заблокирован → CTA-кнопка вместо авто-открытия.

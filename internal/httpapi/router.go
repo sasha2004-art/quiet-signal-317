@@ -12,11 +12,14 @@ import (
 
 // NewRouter собирает маршруты приложения.
 func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler {
-	store, err := db.New(cfg.DBPath)
-	if err != nil {
-		slog.Error("db.init", "err", err)
-	} else {
-		if recs, err := store.ListPersistentRooms(); err == nil {
+	store := cfg.Store
+	if store == nil {
+		// Тесты и простой запуск без main: открываем БД здесь.
+		var err error
+		store, err = db.New(cfg.DBPath)
+		if err != nil {
+			slog.Error("db.init", "err", err)
+		} else if recs, err := store.ListPersistentRooms(); err == nil {
 			for _, rec := range recs {
 				mgr.RestorePersistentRoom(rec.Code, rec.HostPID, rec.Name, rec.GameID)
 			}
@@ -31,6 +34,7 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 	mux.HandleFunc("POST /api/auth/logout", api.logout)
 	mux.HandleFunc("GET /api/users", api.listUsersHandler)
 	mux.HandleFunc("GET /api/invites/pending", api.getPendingInvitesHandler)
+	mux.HandleFunc("POST /api/invites/{id}/dismiss", api.dismissInviteHandler)
 	mux.HandleFunc("GET /api/user/events", api.streamUserEvents)
 	mux.HandleFunc("POST /api/rooms", api.createRoom)
 	mux.HandleFunc("POST /api/rooms/{code}/join", api.joinRoom)

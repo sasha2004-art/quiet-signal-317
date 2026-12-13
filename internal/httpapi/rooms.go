@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sasha2004-art/quiet-signal-317/internal/db"
+	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
 func (a *API) createRoom(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +94,9 @@ func (a *API) joinRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	if loggedIn && account.Login != "" {
 		rm.SetParticipantUsername(pid, account.Login)
+		if a.store != nil {
+			_ = a.store.AcceptInvitesForRoom(account.Login, rm.Code())
+		}
 	}
 	writeJSON(w, http.StatusOK, a.snapshot(r, state, pid))
 }
@@ -127,6 +132,10 @@ func (a *API) roomLog(w http.ResponseWriter, r *http.Request) {
 		a.writeRoomError(w, r, nil, pid, err)
 		return
 	}
+	if !rm.HasParticipant(pid) {
+		a.writeRoomError(w, r, rm, pid, room.ErrNotMember)
+		return
+	}
 	limit := 100
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		if n, convErr := strconv.Atoi(raw); convErr == nil && n > 0 {
@@ -153,6 +162,11 @@ func (a *API) leaveRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	empty, err := rm.Leave(pid)
 	if err != nil {
+		// Повторный leave идемпотентен: участника уже нет — это успех.
+		if errors.Is(err, room.ErrNotMember) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		a.writeRoomError(w, r, rm, pid, err)
 		return
 	}
@@ -176,16 +190,31 @@ func (a *API) addGameHandler(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
 		return
 	}
+	pid, err := a.ensurePID(w, r)
+	if err != nil {
+		writeAPIError(w, http.StatusInternalServerError, "internal", "internal server error", nil, nil)
+		return
+	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
 	g, err := a.catalog.AddFromYandexURL(req.URLOrAppID, req.Title)
 	if err != nil {
 		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
 		return
 	}
-	pid, _ := a.readPID(r)
 	if req.RoomCode != "" {
-		if rm, err := a.mgr.Get(req.RoomCode); err == nil {
-			rm.BroadcastCatalogUpdated(pid, a.catalog.Games())
+		rm, err := a.mgr.Get(req.RoomCode)
+		if err != nil {
+			a.writeRoomError(w, r, nil, pid, err)
+			return
 		}
+		if !rm.HasParticipant(pid) {
+			a.writeRoomError(w, r, rm, pid, room.ErrNotMember)
+			return
+		}
+		rm.BroadcastCatalogUpdated(pid, a.catalog.Games())
 	}
 	writeJSON(w, http.StatusCreated, g)
 }

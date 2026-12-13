@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -261,4 +262,137 @@ func mustQuery(t *testing.T, raw string) url.Values {
 		t.Fatal(err)
 	}
 	return u.Query()
+}
+
+type memStore struct {
+	mu       sync.Mutex
+	accounts map[string]Account
+	sessions map[string]Session
+}
+
+func newMemStore() *memStore {
+	return &memStore{accounts: map[string]Account{}, sessions: map[string]Session{}}
+}
+
+func (m *memStore) SaveAccount(account Account) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.accounts[account.ID] = account
+	return nil
+}
+
+func (m *memStore) GetAccount(id string) (Account, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	account, ok := m.accounts[id]
+	return account, ok, nil
+}
+
+func (m *memStore) ListAccounts() ([]Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Account, 0, len(m.accounts))
+	for _, account := range m.accounts {
+		out = append(out, account)
+	}
+	return out, nil
+}
+
+func (m *memStore) SaveSession(session Session) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions[session.ID] = session
+	return nil
+}
+
+func (m *memStore) GetSession(id string) (Session, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session, ok := m.sessions[id]
+	return session, ok, nil
+}
+
+func (m *memStore) ListSessions() ([]Session, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Session, 0, len(m.sessions))
+	for _, session := range m.sessions {
+		out = append(out, session)
+	}
+	return out, nil
+}
+
+func (m *memStore) DeleteSession(id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.sessions, id)
+	return nil
+}
+
+func (m *memStore) DeleteExpiredSessions(before time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, session := range m.sessions {
+		if session.ExpiresAt.Before(before) {
+			delete(m.sessions, id)
+		}
+	}
+	return nil
+}
+
+func TestSessionSurvivesServiceRestart(t *testing.T) {
+	t.Parallel()
+
+	store := newMemStore()
+	var challenge string
+	srv := newFakeOAuth(t, &challenge)
+	defer srv.Close()
+
+	oauth := OAuthConfig{
+		ClientID:     "client",
+		ClientSecret: "secret",
+		RedirectURI:  "http://localhost/callback",
+		AuthorizeURL: srv.URL + "/authorize",
+		TokenURL:     srv.URL + "/token",
+		UserInfoURL:  srv.URL + "/info",
+	}
+	first, err := NewService(Config{OAuth: oauth, SessionTTL: time.Hour, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	redirect, err := first.Begin("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := mustQuery(t, redirect)
+	challenge = q.Get("code_challenge")
+	session, account, _, err := first.Finish(context.Background(), "code-1", q.Get("state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Новый процесс: кэш поднимается из хранилища.
+	second, err := NewService(Config{OAuth: oauth, SessionTTL: time.Hour, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.LoadCache()
+	got, ok := second.AccountBySession(session.ID)
+	if !ok || got.ID != account.ID || got.AvatarURL != account.AvatarURL {
+		t.Fatalf("session lost after restart: %+v, %v", got, ok)
+	}
+
+	// Процесс без LoadCache тоже находит сессию через fallback в БД.
+	third, err := NewService(Config{OAuth: oauth, SessionTTL: time.Hour, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := third.AccountBySession(session.ID); !ok {
+		t.Fatal("session not found via store fallback")
+	}
+
+	third.Logout(session.ID)
+	if _, ok, _ := store.GetSession(session.ID); ok {
+		t.Fatal("logout must delete session from store")
+	}
 }

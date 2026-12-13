@@ -183,7 +183,10 @@ type Room struct {
     GameID    *string       `json:"gameId"`
     Launch    *Launch       `json:"launch"`
     CreatedAt time.Time     `json:"createdAt"`
-    Participants []Participant `json:"participants"`
+    Participants  []Participant `json:"participants"`
+    ChatMessages  []ChatMessage `json:"chatMessages"`
+    IsPersistent  bool          `json:"isPersistent"`
+    MaxParticipants int         `json:"maxParticipants"`
     Seq       int64         `json:"seq"`
 
     mu             sync.Mutex              `json:"-"`
@@ -192,7 +195,6 @@ type Room struct {
     subs           map[string][]chan Event `json:"-"`
     launchVersion  int64                   `json:"-"`
     lastActivity   time.Time               `json:"-"`
-    maxParticipants int                    `json:"-"`
     now            func() time.Time        `json:"-"`
 }
 
@@ -367,18 +369,19 @@ CREATE UNIQUE INDEX idx_one_host ON participants(room_code) WHERE pid = rooms.ho
 | Участников в комнате | 8 | UI рассчитан на 2–4, остальное — список |
 | Событий в комнате | 256 | Переполнение → старые вытесняются; клиент с `lastEventId` вне окна получает `reset` |
 | `commandId` на участника | 64 (LRU) | Повтор в пределах сессии ловится; глубже — не гарантируем |
-| Комната без активности | 6 ч | GC раз в 10 мин; снапшот недоступен, `404` |
-| Рестарт процесса / деплой | — | Всё теряется; в README и на защите — явное ограничение; деплой заморожен за 60 мин до защиты |
+| Комната без активности | 6 ч | GC раз в 10 мин; непостоянные комнаты и их `room_states` удаляются, `404` |
+| Рестарт процесса / деплой | — | Комнаты, чат, игра и входы восстанавливаются из SQLite (`room_states`, `sessions`). SSE переподключается, участники на время реконнекта `lost`, `ready` сброшен |
 
 **Что НЕ храним осознанно:** IP, User-Agent, историю игр пользователя, email, токены внешних
 сервисов, содержимое игры. Приватность по умолчанию: только имя и выбор игры.
 
 ---
 
-## 10. Аккаунты Яндекс ID (in-memory, v0.6)
+## 10. Аккаунты Яндекс ID (persist, v0.7)
 
 OAuth-токены Яндекса **не сохраняются**: `access_token` живёт только внутри callback-запроса,
-после чего превращается в серверную сессию.
+после чего превращается в серверную сессию. Аккаунты и сессии пишутся в SQLite (`users`,
+`sessions`) и переживают рестарт.
 
 | Сущность | Поля | Инвариант |
 |---|---|---|
@@ -394,3 +397,38 @@ OAuth-токены Яндекса **не сохраняются**: `access_token
 - Сессии и pending чистятся лениво при обращении и раз в 10 минут вместе с GC комнат.
 - В снапшоте `you.account` есть только `displayName` и `avatarUrl`; `login`/`yandex id`
   не покидают сервер.
+
+---
+
+## 11. Персистентность v0.7 (SQLite)
+
+```sql
+CREATE TABLE IF NOT EXISTS room_states (
+    code TEXT PRIMARY KEY,
+    state TEXT NOT NULL,              -- JSON room.State
+    is_persistent INTEGER NOT NULL DEFAULT 0,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS catalog_snapshot (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    payload TEXT NOT NULL,            -- JSON []Game
+    updated_at DATETIME NOT NULL
+);
+
+-- users: + avatar_url TEXT NOT NULL DEFAULT ''
+-- sessions: + expires_at DATETIME
+```
+
+Инварианты:
+
+- Запись комнат асинхронная (`RoomStateWriter`): `Save(State)` кладёт снапшот в map,
+  фоновая горутина пишет последнее состояние пачкой через 150 мс; комната не ждёт диск.
+- Перед сохранением `Snapshot()` глубоко копирует `GameTimes`, поэтому async-writer
+  не разделяет map с живой комнатой.
+- При старте: `LoadRoomStates` → `Manager.RestoreStates`; участники получают `StatusLost`,
+  `ready=false`; комната с открытым SSE снова становится `connected`.
+- `Delete`/GC удаляют строку `room_states`; просроченные непостоянные комнаты чистятся
+  при старте и в GC.
+- Каталог: после успешного refresh `[]Game` сохраняется; при старте показывается кэш,
+  затем идёт сетевой refresh. Ошибка сети не стирает витрину.
