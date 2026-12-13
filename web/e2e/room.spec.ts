@@ -54,6 +54,16 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     await expect(host.page.getByTestId("launched-banner")).toBeVisible();
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
 
+    // «Продолжить» без оверлея должен вернуть в игру и запустить таймер.
+    await host.page
+      .getByTestId("launched-banner")
+      .getByRole("button", { name: "Продолжить" })
+      .click();
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    const overlayTimer = host.page.getByTestId("overlay-timer");
+    const timerBefore = await overlayTimer.innerText();
+    await expect(overlayTimer).not.toHaveText(timerBefore, { timeout: 5000 });
+
     await guest.page.reload();
     await expect(guest.page.getByTestId("room-code")).toContainText(code);
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
