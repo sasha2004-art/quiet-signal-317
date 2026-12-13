@@ -323,9 +323,10 @@ func (r *Room) Leave(pid string) (bool, error) {
 	return len(r.participants) == 0, nil
 }
 
-// KickLost освобождает место участника, потерявшего связь. Только хост.
+// Kick удаляет участника по решению хоста. Работает и для connected, и для lost:
+// у connected сначала рассылается participant_left, затем закрываются его SSE-потоки.
 // Повторный вызов идемпотентен: если участника уже нет — успех.
-func (r *Room) KickLost(actorPID, targetPID string) error {
+func (r *Room) Kick(actorPID, targetPID string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -335,13 +336,22 @@ func (r *Room) KickLost(actorPID, targetPID string) error {
 	if r.hostPID != actorPID {
 		return ErrNotHost
 	}
-	p := r.byPID[targetPID]
-	if p == nil {
+	if targetPID == "" || targetPID == actorPID {
+		return ErrCannotKickSelf
+	}
+	if r.byPID[targetPID] == nil {
 		return nil
 	}
-	if p.Status != StatusLost {
-		return ErrParticipantConnected
-	}
+
+	r.lastActivity = r.now()
+	r.version++
+	// Сначала broadcast: удаляемый клиент должен получить participant_left
+	// со своим pid и вернуться на главный экран, а не молча словить обрыв SSE.
+	r.appendEventLocked(EventParticipantLeft, targetPID, map[string]any{
+		"pid":    targetPID,
+		"reason": "removed_by_host",
+		"by":     actorPID,
+	}, true)
 
 	for _, ch := range r.subs[targetPID] {
 		close(ch)
@@ -358,13 +368,44 @@ func (r *Room) KickLost(actorPID, targetPID string) error {
 			break
 		}
 	}
+	r.persistLocked()
+	return nil
+}
 
+// TransferHost передаёт роль хоста другому участнику по решению текущего хоста.
+// Передавать можно только connected-участнику; повтор на себя — no-op.
+func (r *Room) TransferHost(actorPID, targetPID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.byPID[actorPID] == nil {
+		return ErrNotMember
+	}
+	if r.hostPID != actorPID {
+		return ErrNotHost
+	}
+	if targetPID == actorPID {
+		return nil
+	}
+	target := r.byPID[targetPID]
+	if target == nil {
+		return ErrNotMember
+	}
+	if target.Status != StatusConnected {
+		return ErrNotConnected
+	}
+
+	r.hostPID = targetPID
+	// В постоянной комнате владелец хранится в originalHostPID; иначе
+	// следующий lost/leave вернул бы роль старому создателю.
+	if r.isPersistent {
+		r.originalHostPID = targetPID
+	}
 	r.lastActivity = r.now()
 	r.version++
-	r.appendEventLocked(EventParticipantLeft, targetPID, map[string]any{
-		"pid":    targetPID,
-		"reason": "removed_by_host",
-		"by":     actorPID,
+	r.appendEventLocked(EventHostChanged, actorPID, map[string]any{
+		"hostPid":     targetPID,
+		"prevHostPid": actorPID,
 	}, true)
 	r.persistLocked()
 	return nil

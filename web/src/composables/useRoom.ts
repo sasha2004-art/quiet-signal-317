@@ -109,6 +109,7 @@ export function useRoom(initial: Snapshot) {
   const recoveryMs = ref<number | null>(null);
   const error = ref<string | null>(null);
   const busy = ref(false);
+  const kicked = ref(false);
   const log = ref<LogEntry[]>([
     {
       seq: initial.seq,
@@ -244,6 +245,12 @@ export function useRoom(initial: Snapshot) {
       case "participant_left": {
         const left = payload as unknown as PIDPayload;
         const leftName = participantName(left.pid);
+        if (left.pid === you.value.pid && left.reason === "removed_by_host") {
+          // Кикнули нас: SSE сейчас закроют, поэтому сразу возвращаемся на главную,
+          // иначе EventSource будет бесконечно реконнектиться без членства.
+          kicked.value = true;
+          closeSource();
+        }
         room.value.participants = room.value.participants.filter((p) => p.pid !== left.pid);
         pushLog(
           ev.type,
@@ -524,6 +531,11 @@ export function useRoom(initial: Snapshot) {
     await withBusy(() => api.kickParticipant(room.value.code, pid));
   }
 
+  async function transferHost(pid: string) {
+    if (!isHost.value || !pid || pid === you.value.pid) return;
+    await withBusy(() => api.transferHost(room.value.code, pid));
+  }
+
   async function addGame(urlOrAppId: string, title?: string) {
     const newG = await withBusy(() => api.addGame(urlOrAppId, title, room.value.code));
     if (newG) {
@@ -574,6 +586,7 @@ export function useRoom(initial: Snapshot) {
     recoveryMs,
     error,
     busy,
+    kicked,
     log,
     chatMessages,
     autoGameUrl,
@@ -587,6 +600,7 @@ export function useRoom(initial: Snapshot) {
     setInGame,
     inviteUser,
     kickParticipant,
+    transferHost,
     addGame,
     leave,
     reconnect,

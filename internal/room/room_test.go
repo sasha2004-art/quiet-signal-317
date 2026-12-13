@@ -1,6 +1,7 @@
 package room
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -162,58 +163,144 @@ func TestLaunchRulesAndIdempotency(t *testing.T) {
 	}
 }
 
-func TestHostCanRemoveLostParticipant(t *testing.T) {
+func TestHostKickConnectedAndLost(t *testing.T) {
 	t.Parallel()
 
 	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
-	r.lostGrace = 10 * time.Millisecond
 	if _, err := r.Join("p2", "Боря"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, _, _, cancel, err := r.Subscribe("p2", 0)
+	_, _, _, ch, cancel, err := r.Subscribe("p2", r.Snapshot().Seq)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cancel()
+	defer cancel()
 
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		state := r.Snapshot()
-		lost := false
-		for _, p := range state.Participants {
-			if p.PID == "p2" && p.Status == StatusLost {
-				lost = true
-			}
-		}
-		if lost {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("participant did not become lost")
-		}
-		time.Sleep(5 * time.Millisecond)
+	if err := r.Kick("p2", "p1"); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("non-host kick = %v, want ErrNotHost", err)
+	}
+	if err := r.Kick("p1", "p1"); !errors.Is(err, ErrCannotKickSelf) {
+		t.Fatalf("self kick = %v, want ErrCannotKickSelf", err)
 	}
 
-	if err := r.KickLost("p1", "p2"); err != nil {
-		t.Fatalf("KickLost: %v", err)
+	// Connected-участник сначала получает participant_left, потом поток закрывается.
+	if err := r.Kick("p1", "p2"); err != nil {
+		t.Fatalf("kick connected: %v", err)
 	}
+	select {
+	case ev, open := <-ch:
+		if !open {
+			t.Fatal("stream closed before participant_left")
+		}
+		if ev.Type != EventParticipantLeft {
+			t.Fatalf("event = %s, want participant_left", ev.Type)
+		}
+		var payload struct {
+			PID    string `json:"pid"`
+			Reason string `json:"reason"`
+		}
+		if err := json.Unmarshal(ev.Payload, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.PID != "p2" || payload.Reason != "removed_by_host" {
+			t.Fatalf("payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no participant_left for kicked participant")
+	}
+	if _, open := <-ch; open {
+		t.Fatal("kicked participant stream is still open")
+	}
+
 	state := r.Snapshot()
 	if len(state.Participants) != 1 || state.Participants[0].PID != "p1" {
 		t.Fatalf("participants = %+v", state.Participants)
 	}
 	// Повторный kick идемпотентен.
-	if err := r.KickLost("p1", "p2"); err != nil {
-		t.Fatalf("second KickLost: %v", err)
+	if err := r.Kick("p1", "p2"); err != nil {
+		t.Fatalf("second kick: %v", err)
 	}
 
+	// Lost-место освобождается тем же вызовом.
 	if _, err := r.Join("p3", "Вера"); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.KickLost("p3", "p1"); !errors.Is(err, ErrNotHost) {
-		t.Fatalf("non-host kick = %v, want ErrNotHost", err)
+	r.mu.Lock()
+	r.byPID["p3"].Status = StatusLost
+	r.mu.Unlock()
+	if err := r.Kick("p1", "p3"); err != nil {
+		t.Fatalf("kick lost: %v", err)
 	}
-	if err := r.KickLost("p1", "p1"); !errors.Is(err, ErrParticipantConnected) {
-		t.Fatalf("connected kick = %v, want ErrParticipantConnected", err)
+	if got := len(r.Snapshot().Participants); got != 1 {
+		t.Fatalf("participants after lost kick = %d, want 1", got)
+	}
+}
+
+func TestHostCanTransferHost(t *testing.T) {
+	t.Parallel()
+
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, ch, cancel, err := r.Subscribe("p2", r.Snapshot().Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+
+	if err := r.TransferHost("p2", "p1"); !errors.Is(err, ErrNotHost) {
+		t.Fatalf("non-host transfer = %v, want ErrNotHost", err)
+	}
+
+	before := r.Snapshot().Version
+	if err := r.TransferHost("p1", "p2"); err != nil {
+		t.Fatalf("transfer: %v", err)
+	}
+	state := r.Snapshot()
+	if state.HostPID != "p2" {
+		t.Fatalf("host = %q, want p2", state.HostPID)
+	}
+	if state.Version != before+1 {
+		t.Fatalf("version = %d, want %d", state.Version, before+1)
+	}
+	select {
+	case ev := <-ch:
+		if ev.Type != EventHostChanged {
+			t.Fatalf("event = %s, want host_changed", ev.Type)
+		}
+		var payload struct {
+			HostPID     string `json:"hostPid"`
+			PrevHostPID string `json:"prevHostPid"`
+		}
+		if err := json.Unmarshal(ev.Payload, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.HostPID != "p2" || payload.PrevHostPID != "p1" {
+			t.Fatalf("payload = %+v", payload)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no host_changed event")
+	}
+
+	// Повторная передача самому себе — no-op без роста версии.
+	before = r.Snapshot().Version
+	if err := r.TransferHost("p2", "p2"); err != nil {
+		t.Fatalf("self transfer: %v", err)
+	}
+	if got := r.Snapshot().Version; got != before {
+		t.Fatalf("self transfer changed version: %d -> %d", before, got)
+	}
+
+	// Lost-участнику роль не передаётся.
+	if _, err := r.Join("p3", "Вера"); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.byPID["p3"].Status = StatusLost
+	r.mu.Unlock()
+	if err := r.TransferHost("p2", "p3"); !errors.Is(err, ErrNotConnected) {
+		t.Fatalf("transfer to lost = %v, want ErrNotConnected", err)
 	}
 }
 

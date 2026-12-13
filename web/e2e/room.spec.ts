@@ -235,10 +235,75 @@ test("хост освобождает место потерявшего связ
     const guestCard = host.page
       .locator('[data-testid^="participant-"]')
       .filter({ hasText: "Боря" });
-    const remove = guestCard.getByRole("button", { name: "Освободить" });
-    await expect(remove).toBeVisible({ timeout: 15_000 });
-    await remove.click();
+    const actions = guestCard.getByTestId("player-actions");
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.click();
+    await host.page.getByTestId("moderate-kick").click();
     await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(1);
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("хост кикает участника в сети", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+
+    const guestCard = host.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    await guestCard.getByTestId("player-actions").click();
+    await host.page.getByTestId("moderate-kick").click();
+
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(1);
+    // Кикнутый клиент получает participant_left и возвращается на главную.
+    await expect(guest.page.getByText("Вас удалили из комнаты")).toBeVisible();
+    await expect(guest.page.getByTestId("name-input")).toBeVisible();
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("хост передаёт роль другому участнику", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.getByTestId("host-badge")).toHaveCount(1);
+
+    const guestCard = host.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    await guestCard.getByTestId("player-actions").click();
+    await host.page.getByTestId("moderate-transfer").click();
+
+    await expect(
+      host.page
+        .locator('[data-testid^="participant-"]')
+        .filter({ hasText: "Боря" })
+        .getByTestId("host-badge")
+    ).toBeVisible();
+    await expect(guest.page.getByTestId("host-badge")).toHaveCount(1);
+
+    // Новый хост может вернуть роль обратно.
+    const hostCard = guest.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Аня" });
+    await hostCard.getByTestId("player-actions").click();
+    await guest.page.getByTestId("moderate-transfer").click();
+    await expect(
+      guest.page
+        .locator('[data-testid^="participant-"]')
+        .filter({ hasText: "Аня" })
+        .getByTestId("host-badge")
+    ).toBeVisible();
   } finally {
     await host.context.close();
     await guest.context.close();

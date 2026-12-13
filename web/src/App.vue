@@ -119,11 +119,11 @@ async function autoJoin() {
   }
 }
 
-function leaveRoom() {
+function leaveRoom(message?: string) {
   snapshot.value = null;
   clearRoomUrl();
   joinCode.value = "";
-  error.value = null;
+  error.value = message ?? null;
 }
 
 function setupUserEvents() {

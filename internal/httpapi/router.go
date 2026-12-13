@@ -55,6 +55,7 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 	mux.HandleFunc("POST /api/rooms/{code}/game-time", api.updateGameTime)
 	mux.HandleFunc("POST /api/rooms/{code}/invite", api.inviteUser)
 	mux.HandleFunc("POST /api/rooms/{code}/kick", api.kickParticipant)
+	mux.HandleFunc("POST /api/rooms/{code}/transfer-host", api.transferHostHandler)
 	mux.HandleFunc("POST /api/rooms/{code}/leave", api.leaveRoom)
 	mux.HandleFunc("GET /api/catalog", api.catalogHandler)
 	mux.HandleFunc("POST /api/catalog/add", api.addGameHandler)

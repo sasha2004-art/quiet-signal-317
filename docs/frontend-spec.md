@@ -313,7 +313,8 @@ export interface User {
 | POST | `/api/rooms/{code}/in-game` | `{inGame}` | `{seq, version}` | 400, 403 |
 | POST | `/api/rooms/{code}/game-time` | `{addSeconds}` | `{seq, version}` | 400, 403 |
 | POST | `/api/rooms/{code}/invite` | `{toUsername}` | `{seq, version}` | 400, 403, 409 `user_busy` |
-| POST | `/api/rooms/{code}/kick` | `{pid}` | 204 | 403, 409 `participant_connected` |
+| POST | `/api/rooms/{code}/kick` | `{pid}` | 204 (идемпотентно) | 403, 409 `cannot_kick_self` |
+| POST | `/api/rooms/{code}/transfer-host` | `{pid}` | 204 | 403, 409 `not_connected` |
 | POST | `/api/rooms/{code}/leave` | `{commandId}` | 204 (идемпотентно) | 401, 404 |
 
 Важно: `POST /api/rooms/{code}/leave` повторно возвращает 204; `game/launch` требуют
@@ -416,7 +417,8 @@ pending-список должны схлопываться по `inviteId`.
   вкладку. После `launched` — баннер, оверлей.
 - Голоса: `voteCounts` из `participants[].vote`; у гостя кнопка «Голосовать»,
   после — «Мой голос»; у хоста — счётчик «N голос(ов)».
-- Lost-seat: у хоста на карточке lost-участника — «Освободить» (`POST kick`).
+- Lost-seat и модерация: у хоста на карточке участника кнопка «⋯» → «Передать хост»
+  (`POST transfer-host`) и «Кикнуть из комнаты» (`POST kick`, работает и для connected).
 - Leave: `POST leave`, закрыть SSE, Home. Повторный leave сервер вернёт 204.
 
 ### 5.4. Оверлей игры
@@ -492,7 +494,7 @@ pending-список должны схлопываться по `inviteId`.
 **Dock:**
 - «Инвайт» (копировать ссылку), «Пригласить» (модалка), «Готов?/Готов».
 - Карточки участников: аватар (фото или инициалы), имя, «вы», «ХОСТ», статус
-  («Готов»/«В сети»/«В игре»/«Нет связи»), таймер по игре, «Освободить» для lost у хоста.
+  («Готов»/«В сети»/«В игре»/«Нет связи»), таймер по игре; у хоста — «⋯» с модерацией.
 - Свободные слоты: `room.maxParticipants - participants.length`, кнопка «+ Свободно».
 - CTA «Запустить игру»/«Открыть игру»/«В игру» + причина disabled; «Выйти».
 - После `launched` — баннер, оверлей.

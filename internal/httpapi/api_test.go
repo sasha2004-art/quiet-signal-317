@@ -71,6 +71,88 @@ func createRoom(t *testing.T, c *http.Client, srv *httptest.Server, name string)
 	return snap
 }
 
+func TestHostModerationKickAndTransfer(t *testing.T) {
+	t.Parallel()
+	srv, host := newClient(t)
+	defer srv.Close()
+	guestJar, _ := cookiejar.New(nil)
+	guest := &http.Client{Jar: guestJar}
+
+	snap := createRoom(t, host, srv, "Аня")
+	code := snap.Room.Code
+
+	status, data := doJSON(t, guest, http.MethodPost, srv.URL+"/api/rooms/"+code+"/join",
+		map[string]string{"name": "Боря"})
+	if status != http.StatusOK {
+		t.Fatalf("join status = %d, body = %s", status, data)
+	}
+	var joined snapshotDTO
+	if err := json.Unmarshal(data, &joined); err != nil {
+		t.Fatal(err)
+	}
+	hostPID, guestPID := snap.You.PID, joined.You.PID
+
+	// Гость не может передать хост.
+	status, _ = doJSON(t, guest, http.MethodPost, srv.URL+"/api/rooms/"+code+"/transfer-host",
+		map[string]string{"pid": guestPID})
+	if status != http.StatusForbidden {
+		t.Fatalf("guest transfer status = %d, want 403", status)
+	}
+
+	// Хост передаёт роль гостю.
+	status, data = doJSON(t, host, http.MethodPost, srv.URL+"/api/rooms/"+code+"/transfer-host",
+		map[string]string{"pid": guestPID})
+	if status != http.StatusNoContent {
+		t.Fatalf("transfer status = %d, body = %s", status, data)
+	}
+	status, data = doJSON(t, guest, http.MethodGet, srv.URL+"/api/rooms/"+code, nil)
+	if status != http.StatusOK {
+		t.Fatalf("get room status = %d, body = %s", status, data)
+	}
+	var afterTransfer snapshotDTO
+	if err := json.Unmarshal(data, &afterTransfer); err != nil {
+		t.Fatal(err)
+	}
+	if afterTransfer.Room.HostPID != guestPID {
+		t.Fatalf("host = %q, want guest %q", afterTransfer.Room.HostPID, guestPID)
+	}
+
+	// Новый хост возвращает роль и кикает бывшего хоста.
+	status, data = doJSON(t, guest, http.MethodPost, srv.URL+"/api/rooms/"+code+"/transfer-host",
+		map[string]string{"pid": hostPID})
+	if status != http.StatusNoContent {
+		t.Fatalf("transfer back status = %d, body = %s", status, data)
+	}
+	status, data = doJSON(t, host, http.MethodPost, srv.URL+"/api/rooms/"+code+"/kick",
+		map[string]string{"pid": guestPID})
+	if status != http.StatusNoContent {
+		t.Fatalf("kick status = %d, body = %s", status, data)
+	}
+	status, data = doJSON(t, host, http.MethodGet, srv.URL+"/api/rooms/"+code, nil)
+	if status != http.StatusOK {
+		t.Fatalf("get room after kick = %d, body = %s", status, data)
+	}
+	var afterKick snapshotDTO
+	if err := json.Unmarshal(data, &afterKick); err != nil {
+		t.Fatal(err)
+	}
+	if len(afterKick.Room.Participants) != 1 || afterKick.Room.Participants[0].PID != hostPID {
+		t.Fatalf("participants after kick = %+v", afterKick.Room.Participants)
+	}
+
+	// Повторный kick идемпотентен, себя кикнуть нельзя.
+	status, _ = doJSON(t, host, http.MethodPost, srv.URL+"/api/rooms/"+code+"/kick",
+		map[string]string{"pid": guestPID})
+	if status != http.StatusNoContent {
+		t.Fatalf("second kick status = %d, want 204", status)
+	}
+	status, data = doJSON(t, host, http.MethodPost, srv.URL+"/api/rooms/"+code+"/kick",
+		map[string]string{"pid": hostPID})
+	if status != http.StatusConflict {
+		t.Fatalf("self kick status = %d, body = %s, want 409", status, data)
+	}
+}
+
 func TestCreateJoinLaunchFlow(t *testing.T) {
 	t.Parallel()
 	srv, host := newClient(t)

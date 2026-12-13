@@ -145,6 +145,9 @@ export const api = {
   kickParticipant(code: string, pid: string) {
     return post<void>(`/api/rooms/${encodeURIComponent(code)}/kick`, { pid });
   },
+  transferHost(code: string, pid: string) {
+    return post<void>(`/api/rooms/${encodeURIComponent(code)}/transfer-host`, { pid });
+  },
   leave(code: string) {
     return post<void>(`/api/rooms/${encodeURIComponent(code)}/leave`, { commandId: newCommandId() });
   },
