@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, watch, onMounted } from "vue";
 import MetroBackground from "../components/MetroBackground.vue";
+import AuthModal from "../components/AuthModal.vue";
+import { useAuth } from "../composables/useAuth";
 
 const props = defineProps<{
   initialName: string;
@@ -10,13 +12,31 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  create: [name: string];
+  create: [name: string, isPersistent: boolean];
   join: [code: string, name: string];
 }>();
 
+const { currentUser, checkAuth } = useAuth();
+const authModalOpen = ref(false);
+
 const name = ref(props.initialName);
 const code = ref(props.initialCode);
+const isPersistent = ref(false);
 const localError = ref("");
+
+onMounted(() => {
+  void checkAuth();
+});
+
+watch(
+  currentUser,
+  (user) => {
+    if (user && user.name) {
+      name.value = user.name;
+    }
+  },
+  { immediate: true }
+);
 
 watch(
   () => props.initialCode,
@@ -49,7 +69,7 @@ function onCodeInput(event: Event) {
 function handleCreate() {
   const clean = validateName();
   if (!clean) return;
-  emit("create", clean);
+  emit("create", clean, isPersistent.value);
 }
 
 function handleJoin() {
@@ -69,10 +89,17 @@ function handleJoin() {
     <MetroBackground :games="[]" :active-index="0" />
 
     <main class="home-card">
-      <div class="eyebrow-pill">
-        <span class="dot" />
-        <span>ЯНДЕКС ИГРЫ · КОМНАТА ДЛЯ ДРУЗЕЙ</span>
-      </div>
+      <header class="home-header">
+        <div class="eyebrow-pill">
+          <span class="dot" />
+          <span>ЯНДЕКС ИГРЫ · КОМНАТА ДЛЯ ДРУЗЕЙ</span>
+        </div>
+
+        <button type="button" class="auth-top-btn" @click="authModalOpen = true">
+          <span class="user-icon">👤</span>
+          <span>{{ currentUser ? currentUser.name : 'ВХОД / РЕГ' }}</span>
+        </button>
+      </header>
 
       <h1>ВО ЧТО ИГРАЕМ?</h1>
       <p class="lead">
@@ -95,6 +122,12 @@ function handleJoin() {
               @keydown.enter="handleCreate"
             />
           </label>
+
+          <label class="persistent-checkbox">
+            <input v-model="isPersistent" type="checkbox" :disabled="loading" />
+            <span>💾 Постоянная комната (с сохранением прогресса)</span>
+          </label>
+
           <button
             class="bouncy-cta primary"
             data-testid="create-room-btn"
@@ -141,6 +174,12 @@ function handleJoin() {
         Подсказка для демо: второго игрока открывайте в окне <strong>Инкогнито</strong> или во
         втором профиле браузера.
       </p>
+
+      <AuthModal
+        v-if="authModalOpen"
+        @authenticated="(u) => { currentUser = u; name = u.name; }"
+        @close="authModalOpen = false"
+      />
     </main>
   </div>
 </template>
@@ -170,6 +209,13 @@ function handleJoin() {
     inset 0 4px 0 #fff;
 }
 
+.home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
 .eyebrow-pill {
   display: inline-flex;
   align-items: center;
@@ -181,7 +227,6 @@ function handleJoin() {
   letter-spacing: 0.06em;
   padding: 6px 14px;
   border-radius: var(--r-pill);
-  margin-bottom: 14px;
 }
 
 .eyebrow-pill .dot {
@@ -190,6 +235,26 @@ function handleJoin() {
   border-radius: 50%;
   background: var(--ready);
   box-shadow: 0 0 8px var(--ready);
+}
+
+.auth-top-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #00e5ff;
+  color: var(--ink-black);
+  border: 2.5px solid var(--ink-black);
+  border-radius: var(--r-pill);
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--ink-black);
+  transition: transform 0.2s;
+}
+
+.auth-top-btn:hover {
+  transform: translateY(-2px);
 }
 
 h1 {
@@ -251,6 +316,24 @@ h1 {
 .field input:focus {
   transform: translateY(-2px);
   box-shadow: 0 4px 0 var(--ink-black);
+}
+
+.persistent-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-black);
+  cursor: pointer;
+  user-select: none;
+}
+
+.persistent-checkbox input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink-black);
+  cursor: pointer;
 }
 
 .bouncy-cta {

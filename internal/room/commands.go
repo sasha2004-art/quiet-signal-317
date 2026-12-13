@@ -1,5 +1,12 @@
 package room
 
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
 // CommandResult — сохранённый результат команды для идемпотентных повторов.
 type CommandResult struct {
 	Seq     int64
@@ -101,6 +108,11 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 	r.version++
 	for _, item := range r.participants {
 		item.Ready = false
+		if item.GameTimes != nil {
+			item.GameTime = item.GameTimes[gameID]
+		} else {
+			item.GameTime = 0
+		}
 	}
 	// Новая игра — новая сессия: старый запуск больше не актуален.
 	r.launch = nil
@@ -221,4 +233,132 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 	res := CommandResult{Seq: ev.Seq, Version: r.version, Data: *r.launch}
 	p.commands.put(commandID, res)
 	return res, nil
+}
+
+func (r *Room) SendChatMessage(pid, text string) (CommandResult, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return CommandResult{}, errors.New("текст сообщения пуст")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastActivity = r.now()
+
+	p := r.byPID[pid]
+	if p == nil {
+		return CommandResult{}, ErrNotMember
+	}
+
+	msgID := fmt.Sprintf("msg_%d_%s", r.now().UnixNano(), pid)
+	cMsg := ChatMessage{
+		ID:         msgID,
+		PID:        pid,
+		SenderName: p.Name,
+		Text:       text,
+		TS:         r.now().Format(time.RFC3339),
+	}
+	r.chatMessages = append(r.chatMessages, cMsg)
+	if len(r.chatMessages) > 100 {
+		r.chatMessages = r.chatMessages[len(r.chatMessages)-100:]
+	}
+
+	r.version++
+	ev := r.appendEventLocked(EventChatMessage, pid, cMsg, true)
+
+	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
+}
+
+func (r *Room) SetInGame(pid string, inGame bool) (CommandResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastActivity = r.now()
+
+	p := r.byPID[pid]
+	if p == nil {
+		return CommandResult{}, ErrNotMember
+	}
+
+	if p.InGame == inGame {
+		return CommandResult{Seq: r.seq, Version: r.version}, nil
+	}
+
+	p.InGame = inGame
+	r.version++
+	eventType := EventGameEntered
+	if !inGame {
+		eventType = EventGameExited
+	}
+
+	ev := r.appendEventLocked(eventType, pid, map[string]any{
+		"pid":      pid,
+		"name":     p.Name,
+		"inGame":   inGame,
+		"gameTime": p.GameTime,
+	}, true)
+
+	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
+}
+
+func (r *Room) UpdateGameTime(pid string, addSeconds int64) (CommandResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastActivity = r.now()
+
+	p := r.byPID[pid]
+	if p == nil {
+		return CommandResult{}, ErrNotMember
+	}
+
+	if p.GameTimes == nil {
+		p.GameTimes = make(map[string]int64)
+	}
+
+	if addSeconds > 0 {
+		gID := r.gameID
+		if gID == "" {
+			gID = "default"
+		}
+		p.GameTimes[gID] += addSeconds
+		p.GameTime = p.GameTimes[gID]
+	}
+
+	r.version++
+	ev := r.appendEventLocked(EventGameTimeUpdated, pid, map[string]any{
+		"pid":       pid,
+		"gameId":    r.gameID,
+		"gameTime":  p.GameTime,
+		"gameTimes": p.GameTimes,
+		"inGame":    p.InGame,
+	}, true)
+
+	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
+}
+
+func (r *Room) InviteUser(fromPid, toUsername string) (CommandResult, error) {
+	toUsername = strings.TrimSpace(toUsername)
+	if toUsername == "" {
+		return CommandResult{}, errors.New("не указан логин получателя")
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastActivity = r.now()
+
+	p := r.byPID[fromPid]
+	if p == nil {
+		return CommandResult{}, ErrNotMember
+	}
+
+	inviteID := fmt.Sprintf("inv_%d_%s", r.now().UnixNano(), toUsername)
+	r.version++
+	ev := r.appendEventLocked(EventUserInvited, fromPid, map[string]any{
+		"inviteId":   inviteID,
+		"roomCode":   r.code,
+		"fromPid":    fromPid,
+		"fromName":   p.Name,
+		"toUsername": toUsername,
+		"createdAt":  r.now().Format(time.RFC3339),
+	}, true)
+
+	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
 }

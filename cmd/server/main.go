@@ -36,6 +36,7 @@ func main() {
 		AllowedOrigins: splitCSV(env("ALLOWED_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080")),
 		CookieSecure:   envBool("COOKIE_SECURE", false),
 		RateLimitRPS:   envInt("RATE_LIMIT_RPS", 20),
+		DBPath:         env("DB_PATH", "./data/quiet_signal.db"),
 	}
 
 	srv := &http.Server{

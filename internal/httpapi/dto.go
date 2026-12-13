@@ -34,3 +34,39 @@ type errorBody struct {
 type errorEnvelope struct {
 	Error errorBody `json:"error"`
 }
+
+type registerReq struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+}
+
+type loginReq struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type userDTO struct {
+	ID        string `json:"id"`
+	Username  string `json:"username"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"createdAt"`
+	Status    string `json:"status,omitempty"`
+}
+
+type chatReq struct {
+	Text string `json:"text"`
+}
+
+type inviteReq struct {
+	ToUsername string `json:"toUsername"`
+}
+
+type inviteDTO struct {
+	InviteID   string `json:"inviteId"`
+	RoomCode   string `json:"roomCode"`
+	FromPID    string `json:"fromPid"`
+	FromName   string `json:"fromName"`
+	ToUsername string `json:"toUsername"`
+	CreatedAt  string `json:"createdAt"`
+}

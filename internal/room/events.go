@@ -19,6 +19,12 @@ const (
 	EventLaunched          EventType = "launched"
 	EventDuplicateIgnored  EventType = "duplicate_ignored"
 	EventCommandRejected   EventType = "command_rejected"
+	EventChatMessage       EventType = "chat_message"
+	EventGameTimeUpdated   EventType = "game_time_updated"
+	EventGameEntered       EventType = "game_entered"
+	EventGameExited        EventType = "game_exited"
+	EventUserInvited       EventType = "user_invited"
+	EventCatalogUpdated    EventType = "catalog_updated"
 )
 
 type Event struct {

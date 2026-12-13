@@ -1,6 +1,7 @@
 package room
 
 import (
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,14 +20,26 @@ type Launch struct {
 }
 
 type Participant struct {
-	PID      string    `json:"pid"`
-	Name     string    `json:"name"`
-	Ready    bool      `json:"ready"`
-	Status   Status    `json:"status"`
-	JoinedAt time.Time `json:"joinedAt"`
+	PID       string           `json:"pid"`
+	Name      string           `json:"name"`
+	Ready     bool             `json:"ready"`
+	Status    Status           `json:"status"`
+	JoinedAt  time.Time        `json:"joinedAt"`
+	GameTime  int64            `json:"gameTime,omitempty"`
+	GameTimes map[string]int64 `json:"gameTimes,omitempty"`
+	InGame    bool             `json:"inGame,omitempty"`
+	Username  string           `json:"username,omitempty"`
 
 	lastSeen time.Time
 	commands *commandLRU
+}
+
+type ChatMessage struct {
+	ID         string `json:"id"`
+	PID        string `json:"pid"`
+	SenderName string `json:"senderName"`
+	Text       string `json:"text"`
+	TS         string `json:"ts"`
 }
 
 // State — сериализуемое состояние комнаты без мьютексов и подписчиков.
@@ -38,49 +51,59 @@ type State struct {
 	Launch       *Launch       `json:"launch"`
 	CreatedAt    time.Time     `json:"createdAt"`
 	Participants []Participant `json:"participants"`
+	ChatMessages []ChatMessage `json:"chatMessages"`
+	IsPersistent bool          `json:"isPersistent"`
 	Seq          int64         `json:"seq"`
 }
 
 type Room struct {
 	mu sync.Mutex
 
-	code            string
-	version         int64
-	hostPID         string
-	gameID          string
-	launch          *Launch
-	launchVersion   int64
-	createdAt       time.Time
-	lastActivity    time.Time
-	participants    []*Participant
-	byPID           map[string]*Participant
-	seq             int64
-	events          []Event
-	subs            map[string][]chan Event
-	maxParticipants int
-	now             func() time.Time
+	code             string
+	version          int64
+	hostPID          string
+	originalHostPID  string
+	gameID           string
+	launch           *Launch
+	launchVersion    int64
+	isPersistent     bool
+	createdAt        time.Time
+	lastActivity     time.Time
+	participants     []*Participant
+	byPID            map[string]*Participant
+	historyGameTimes map[string]map[string]int64
+	chatMessages     []ChatMessage
+	seq              int64
+	events           []Event
+	subs             map[string][]chan Event
+	maxParticipants  int
+	now              func() time.Time
 }
 
-func newRoom(code, hostPID, hostName string, maxParticipants int, now func() time.Time) *Room {
+func newRoom(code, hostPID, hostName string, maxParticipants int, isPersistent bool, now func() time.Time) *Room {
 	ts := now()
 	r := &Room{
-		code:            code,
-		version:         1,
-		hostPID:         hostPID,
-		createdAt:       ts,
-		lastActivity:    ts,
-		byPID:           make(map[string]*Participant),
-		subs:            make(map[string][]chan Event),
-		maxParticipants: maxParticipants,
-		now:             now,
+		code:             code,
+		version:          1,
+		hostPID:          hostPID,
+		originalHostPID:  hostPID,
+		createdAt:        ts,
+		lastActivity:     ts,
+		isPersistent:     isPersistent,
+		byPID:            make(map[string]*Participant),
+		historyGameTimes: make(map[string]map[string]int64),
+		subs:             make(map[string][]chan Event),
+		maxParticipants:  maxParticipants,
+		now:              now,
 	}
 	p := &Participant{
-		PID:      hostPID,
-		Name:     hostName,
-		Status:   StatusConnected,
-		JoinedAt: ts,
-		lastSeen: ts,
-		commands: newCommandLRU(commandCacheSize),
+		PID:       hostPID,
+		Name:      hostName,
+		Status:    StatusConnected,
+		JoinedAt:  ts,
+		lastSeen:  ts,
+		GameTimes: make(map[string]int64),
+		commands:  newCommandLRU(commandCacheSize),
 	}
 	r.participants = []*Participant{p}
 	r.byPID[hostPID] = p
@@ -107,6 +130,9 @@ func (r *Room) snapshotLocked() State {
 		participants = append(participants, *p)
 	}
 
+	chatMessages := make([]ChatMessage, len(r.chatMessages))
+	copy(chatMessages, r.chatMessages)
+
 	var launch *Launch
 	if r.launch != nil {
 		cp := *r.launch
@@ -126,8 +152,19 @@ func (r *Room) snapshotLocked() State {
 		Launch:       launch,
 		CreatedAt:    r.createdAt,
 		Participants: participants,
+		ChatMessages: chatMessages,
+		IsPersistent: r.isPersistent,
 		Seq:          r.seq,
 	}
+}
+
+func (r *Room) BroadcastCatalogUpdated(actorPID string, games any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.version++
+	r.appendEventLocked(EventCatalogUpdated, actorPID, map[string]any{
+		"games": games,
+	}, true)
 }
 
 func (r *Room) Join(pid, rawName string) (State, error) {
@@ -146,6 +183,9 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 			r.version++
 			r.appendEventLocked(EventParticipantJoined, pid, map[string]any{"participant": *p}, true)
 		}
+		if r.hostPID == "" || r.byPID[r.hostPID] == nil {
+			r.transferHostLocked()
+		}
 		return r.snapshotLocked(), nil
 	}
 
@@ -154,18 +194,29 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 	}
 
 	now := r.now()
+	gt := make(map[string]int64)
+	if h, ok := r.historyGameTimes[pid]; ok {
+		for k, v := range h {
+			gt[k] = v
+		}
+	}
 	p := &Participant{
-		PID:      pid,
-		Name:     name,
-		Status:   StatusConnected,
-		JoinedAt: now,
-		lastSeen: now,
-		commands: newCommandLRU(commandCacheSize),
+		PID:       pid,
+		Name:      name,
+		Status:    StatusConnected,
+		JoinedAt:  now,
+		lastSeen:  now,
+		GameTimes: gt,
+		GameTime:  gt[r.gameID],
+		commands:  newCommandLRU(commandCacheSize),
 	}
 	r.participants = append(r.participants, p)
 	r.byPID[pid] = p
 	r.version++
 	r.appendEventLocked(EventParticipantJoined, pid, map[string]any{"participant": *p}, true)
+	if r.hostPID == "" || r.byPID[r.hostPID] == nil {
+		r.transferHostLocked()
+	}
 	return r.snapshotLocked(), nil
 }
 
@@ -186,6 +237,14 @@ func (r *Room) Leave(pid string) (bool, error) {
 		return false, ErrNotMember
 	}
 
+	if p := r.byPID[pid]; p != nil && p.GameTimes != nil {
+		h := make(map[string]int64, len(p.GameTimes))
+		for k, v := range p.GameTimes {
+			h[k] = v
+		}
+		r.historyGameTimes[pid] = h
+	}
+
 	for _, ch := range r.subs[pid] {
 		close(ch)
 	}
@@ -201,6 +260,12 @@ func (r *Room) Leave(pid string) (bool, error) {
 	return len(r.participants) == 0, nil
 }
 
+func (r *Room) IsPersistent() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.isPersistent
+}
+
 func (r *Room) IsEmpty() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -208,8 +273,12 @@ func (r *Room) IsEmpty() bool {
 }
 
 // transferHostLocked передаёт роль самому раннему connected, иначе самому раннему
-// из оставшихся. Вызывать только под r.mu.
+// из оставшихся (в обычных комнатах). В постоянных комнатах хост всегда фиксирован (создатель).
 func (r *Room) transferHostLocked() {
+	if r.isPersistent {
+		r.hostPID = r.originalHostPID
+		return
+	}
 	prev := r.hostPID
 	var best *Participant
 	for _, p := range r.participants {
@@ -243,6 +312,20 @@ func (r *Room) transferHostLocked() {
 		"hostPid":     best.PID,
 		"prevHostPid": prev,
 	}, true)
+}
+
+func (r *Room) ContainsUser(username string) bool {
+	if username == "" {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, p := range r.participants {
+		if p.Status == StatusConnected && strings.EqualFold(p.Username, username) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Room) idleSince() time.Time {

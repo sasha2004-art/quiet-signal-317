@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 import { api, ApiError, newCommandId } from "../api/client";
 import type {
+  ChatMessage,
   EventType,
   Game,
   Participant,
@@ -32,6 +33,12 @@ const EVENT_TYPES: EventType[] = [
   "launched",
   "duplicate_ignored",
   "command_rejected",
+  "chat_message",
+  "game_time_updated",
+  "game_entered",
+  "game_exited",
+  "user_invited",
+  "catalog_updated",
 ];
 
 interface JoinedPayload {
@@ -59,12 +66,36 @@ interface LaunchPayload {
   gameUrl?: string;
   at?: string;
 }
+interface ChatPayload extends ChatMessage {}
+interface GameTimePayload {
+  pid: string;
+  gameId: string;
+  gameTime: number;
+  gameTimes?: Record<string, number>;
+  inGame: boolean;
+}
+interface GameStatePayload {
+  pid: string;
+  name: string;
+  inGame: boolean;
+  gameTime: number;
+}
+interface InvitePayload {
+  inviteId: string;
+  roomCode: string;
+  fromPid: string;
+  fromName: string;
+  toUsername: string;
+}
 
 export function useRoom(initial: Snapshot) {
   const room = ref<Room>(initial.room);
   const you = ref(initial.you);
   const games = ref<Game[]>(initial.games);
   const seq = ref(initial.seq);
+
+  const chatMessages = ref<ChatMessage[]>(initial.room.chatMessages ?? []);
+  const autoGameUrl = ref<string | null>(initial.room.launch?.gameUrl ?? null);
 
   const connection = ref<ConnectionState>("connected");
   const recoveryMs = ref<number | null>(null);
@@ -130,7 +161,7 @@ export function useRoom(initial: Snapshot) {
   function upsertParticipant(participant: Participant) {
     const idx = room.value.participants.findIndex((p) => p.pid === participant.pid);
     if (idx >= 0) {
-      room.value.participants[idx] = participant;
+      room.value.participants[idx] = { ...room.value.participants[idx], ...participant };
     } else {
       room.value.participants.push(participant);
       room.value.participants.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
@@ -153,6 +184,10 @@ export function useRoom(initial: Snapshot) {
     you.value = snapshot.you;
     games.value = snapshot.games;
     seq.value = snapshot.seq;
+    chatMessages.value = snapshot.room.chatMessages ?? [];
+    if (snapshot.room.launch?.gameUrl) {
+      autoGameUrl.value = snapshot.room.launch.gameUrl;
+    }
     markRecovered();
   }
 
@@ -183,7 +218,10 @@ export function useRoom(initial: Snapshot) {
         const p = room.value.participants.find((item) => item.pid === status.pid);
         if (p) {
           p.status = status.status;
-          if (status.status === "lost") p.ready = false;
+          if (status.status === "lost") {
+            p.ready = false;
+            p.inGame = false;
+          }
         }
         pushLog(
           ev.type,
@@ -203,8 +241,11 @@ export function useRoom(initial: Snapshot) {
         const game = payload as unknown as GamePayload;
         room.value.gameId = game.gameId;
         room.value.launch = null;
+        autoGameUrl.value = null;
         room.value.participants.forEach((p) => {
           p.ready = false;
+          p.inGame = false;
+          p.gameTime = p.gameTimes?.[game.gameId] ?? 0;
         });
         const title = games.value.find((g) => g.id === game.gameId)?.title ?? game.gameId;
         pushLog(ev.type, `Игра изменена: ${title}`, "normal");
@@ -218,12 +259,64 @@ export function useRoom(initial: Snapshot) {
       }
       case "launched": {
         const launch = payload as unknown as LaunchPayload;
+        const url = launch.gameUrl ?? activeGame.value?.launchUrl ?? "";
         room.value.launch = {
           launchId: launch.launchId,
           at: launch.at ?? new Date().toISOString(),
-          gameUrl: launch.gameUrl,
+          gameUrl: url,
         };
-        pushLog(ev.type, "Игра запущена", "ok");
+        autoGameUrl.value = url;
+        room.value.participants.forEach((p) => {
+          if (p.status === "connected") {
+            p.inGame = true;
+          }
+        });
+        pushLog(ev.type, "Игра запущена! Открываем оверлей...", "ok");
+        break;
+      }
+      case "chat_message": {
+        const chat = payload as unknown as ChatPayload;
+        if (chat && chat.text) {
+          chatMessages.value.push(chat);
+          pushLog(ev.type, `${chat.senderName}: ${chat.text}`, "normal");
+        }
+        break;
+      }
+      case "game_entered": {
+        const st = payload as unknown as GameStatePayload;
+        const p = room.value.participants.find((item) => item.pid === st.pid);
+        if (p) p.inGame = true;
+        pushLog(ev.type, `${participantName(st.pid)} вошел в игру`, "ok");
+        break;
+      }
+      case "game_exited": {
+        const st = payload as unknown as GameStatePayload;
+        const p = room.value.participants.find((item) => item.pid === st.pid);
+        if (p) p.inGame = false;
+        pushLog(ev.type, `${participantName(st.pid)} вышел из игры`, "warn");
+        break;
+      }
+      case "game_time_updated": {
+        const gt = payload as unknown as GameTimePayload;
+        const p = room.value.participants.find((item) => item.pid === gt.pid);
+        if (p) {
+          p.gameTime = gt.gameTime;
+          if (gt.gameTimes) p.gameTimes = gt.gameTimes;
+          p.inGame = gt.inGame;
+        }
+        break;
+      }
+      case "user_invited": {
+        const inv = payload as unknown as InvitePayload;
+        pushLog(ev.type, `${inv.fromName} пригласил ${inv.toUsername} в лобби`, "ok");
+        break;
+      }
+      case "catalog_updated": {
+        const catPayload = payload as unknown as { games: Game[] };
+        if (catPayload?.games) {
+          games.value = catPayload.games;
+          pushLog(ev.type, "Каталог игр обновлен!", "ok");
+        }
         break;
       }
       case "duplicate_ignored":
@@ -336,7 +429,37 @@ export function useRoom(initial: Snapshot) {
     const result = await withBusy(() =>
       api.launch(room.value.code, room.value.version, newCommandId())
     );
+    if (result?.gameUrl) {
+      autoGameUrl.value = result.gameUrl;
+    }
     return result?.gameUrl;
+  }
+
+  async function sendChat(text: string) {
+    if (!text.trim()) return;
+    await withBusy(() => api.sendChat(room.value.code, text));
+  }
+
+  async function setInGame(inGame: boolean) {
+    await withBusy(() => api.setInGame(room.value.code, inGame));
+  }
+
+  async function inviteUser(toUsername: string) {
+    if (!toUsername.trim()) return;
+    await withBusy(() => api.inviteUser(room.value.code, toUsername));
+  }
+
+  async function addGame(urlOrAppId: string, title?: string) {
+    const newG = await withBusy(() => api.addGame(urlOrAppId, title, room.value.code));
+    if (newG) {
+      if (!games.value.some((g) => g.id === newG.id)) {
+        games.value.push(newG);
+      }
+      if (isHost.value) {
+        await selectGame(newG.id);
+      }
+    }
+    return newG;
   }
 
   async function leave() {
@@ -377,9 +500,15 @@ export function useRoom(initial: Snapshot) {
     error,
     busy,
     log,
+    chatMessages,
+    autoGameUrl,
     toggleReady,
     selectGame,
     launch,
+    sendChat,
+    setInGame,
+    inviteUser,
+    addGame,
     leave,
     reconnect,
   };

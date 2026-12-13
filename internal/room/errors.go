@@ -13,4 +13,5 @@ var (
 	ErrInvalidName  = errors.New("invalid name")
 	ErrEmptyCommand = errors.New("empty command id")
 	ErrNoGame       = errors.New("game is not selected")
+	ErrUserBusy     = errors.New("пользователь уже находится в игре в другой комнате")
 )

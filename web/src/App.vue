@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import HomeScreen from "./screens/HomeScreen.vue";
 import RoomScreen from "./screens/RoomScreen.vue";
+import InviteNotificationModal from "./components/InviteNotificationModal.vue";
 import { api, ApiError } from "./api/client";
 import type { Snapshot } from "./api/types";
+import { useAuth } from "./composables/useAuth";
 
 const STORAGE_NAME = "lastName";
 const STORAGE_CODE = "lastRoomCode";
@@ -13,6 +15,7 @@ function readRoomFromUrl(): string {
   return (params.get("room") ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }
 
+const { currentUser, checkAuth } = useAuth();
 const playerName = ref(window.localStorage.getItem(STORAGE_NAME) ?? "");
 const urlCode = readRoomFromUrl();
 
@@ -20,6 +23,9 @@ const snapshot = ref<Snapshot | null>(null);
 const joinCode = ref(urlCode || window.localStorage.getItem(STORAGE_CODE) || "");
 const error = ref<string | null>(null);
 const loading = ref(false);
+
+const activeInvite = ref<{ fromName: string; roomCode: string } | null>(null);
+let userEventSource: EventSource | null = null;
 
 function remember(name: string, code: string) {
   playerName.value = name;
@@ -48,11 +54,11 @@ function messageOf(err: unknown): string {
   return "Сервер недоступен. Проверьте соединение.";
 }
 
-async function createRoom(name: string) {
+async function createRoom(name: string, isPersistent = false) {
   loading.value = true;
   error.value = null;
   try {
-    const snap = await api.createRoom(name);
+    const snap = await api.createRoom(name, isPersistent);
     snapshot.value = snap;
     remember(name, snap.room.code);
     pushRoomUrl(snap.room.code);
@@ -100,6 +106,52 @@ function leaveRoom() {
   error.value = null;
 }
 
+function setupUserEvents() {
+  if (userEventSource) {
+    userEventSource.close();
+    userEventSource = null;
+  }
+  if (!currentUser.value) return;
+
+  const es = new EventSource("/api/user/events", { withCredentials: true });
+  userEventSource = es;
+
+  es.addEventListener("user_invited", (event) => {
+    try {
+      const data = JSON.parse((event as MessageEvent<string>).data);
+      if (data && data.roomCode) {
+        activeInvite.value = {
+          fromName: data.fromName || "Друг",
+          roomCode: data.roomCode,
+        };
+      }
+    } catch {
+      // Ignore parse error
+    }
+  });
+
+  // Также проверяем нераспределенные инвайты из БД
+  api.getPendingInvites().then((res) => {
+    if (res?.invites && res.invites.length > 0) {
+      const first = res.invites[0];
+      activeInvite.value = {
+        fromName: first.fromName || "Друг",
+        roomCode: first.roomCode,
+      };
+    }
+  }).catch(() => {});
+}
+
+watch(currentUser, () => {
+  setupUserEvents();
+});
+
+function handleAcceptInvite(targetRoomCode: string) {
+  activeInvite.value = null;
+  const nameToUse = currentUser.value?.name || playerName.value || "Игрок";
+  void joinRoom(targetRoomCode, nameToUse);
+}
+
 function onPopState() {
   const code = readRoomFromUrl();
   if (!code) {
@@ -107,30 +159,54 @@ function onPopState() {
     return;
   }
   if (snapshot.value?.room.code === code) return;
-  // Другая комната в истории: возвращаемся на Home с предзаполненным кодом.
   snapshot.value = null;
   joinCode.value = code;
 }
 
 onMounted(() => {
   window.addEventListener("popstate", onPopState);
+  void checkAuth().then(() => {
+    if (currentUser.value?.name) {
+      playerName.value = currentUser.value.name;
+    }
+    setupUserEvents();
+  });
   void autoJoin();
 });
 
 onBeforeUnmount(() => {
+  if (userEventSource) userEventSource.close();
   window.removeEventListener("popstate", onPopState);
 });
 </script>
 
 <template>
-  <RoomScreen v-if="snapshot" :key="snapshot.room.code" :initial="snapshot" @leave="leaveRoom" />
-  <HomeScreen
-    v-else
-    :initial-name="playerName"
-    :initial-code="joinCode"
-    :loading="loading"
-    :error="error"
-    @create="createRoom"
-    @join="joinRoom"
-  />
+  <div class="app-root">
+    <RoomScreen v-if="snapshot" :key="snapshot.room.code" :initial="snapshot" @leave="leaveRoom" />
+    <HomeScreen
+      v-else
+      :initial-name="playerName"
+      :initial-code="joinCode"
+      :loading="loading"
+      :error="error"
+      @create="createRoom"
+      @join="joinRoom"
+    />
+
+    <InviteNotificationModal
+      v-if="activeInvite"
+      :from-name="activeInvite.fromName"
+      :room-code="activeInvite.roomCode"
+      @accept="handleAcceptInvite"
+      @reject="activeInvite = null"
+    />
+  </div>
 </template>
+
+<style scoped>
+.app-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+</style>

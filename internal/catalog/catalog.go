@@ -3,7 +3,15 @@ package catalog
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
 )
 
 //go:embed games.json
@@ -19,6 +27,7 @@ type Game struct {
 }
 
 type Catalog struct {
+	mu    sync.RWMutex
 	games []Game
 	byID  map[string]Game
 }
@@ -49,12 +58,159 @@ func New() (*Catalog, error) {
 }
 
 func (c *Catalog) Games() []Game {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	out := make([]Game, len(c.games))
 	copy(out, c.games)
 	return out
 }
 
 func (c *Catalog) Get(id string) (Game, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	game, ok := c.byID[id]
 	return game, ok
+}
+
+func (c *Catalog) AddGame(game Game) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if game.ID == "" {
+		game.ID = fmt.Sprintf("yg-%d", len(c.games)+1)
+	}
+	if game.Title == "" || game.LaunchURL == "" {
+		return errors.New("название и ссылка на игру обязательны")
+	}
+	if _, exists := c.byID[game.ID]; exists {
+		return fmt.Errorf("игра %s уже есть в каталоге", game.ID)
+	}
+	c.games = append(c.games, game)
+	c.byID[game.ID] = game
+	return nil
+}
+
+var (
+	metaOgTitleRe  = regexp.MustCompile(`(?i)<meta\s+property=["']og:title["']\s+content=["']([^"']+)["']`)
+	metaOgImageRe  = regexp.MustCompile(`(?i)<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']`)
+	metaOgDescRe   = regexp.MustCompile(`(?i)<meta\s+(?:property=["']og:description["']|name=["']description["'])\s+content=["']([^"']+)["']`)
+	htmlTitleRe    = regexp.MustCompile(`(?i)<title>([^<]+)</title>`)
+	numericAppIDRe = regexp.MustCompile(`\d+`)
+)
+
+func cleanTitle(title string) string {
+	title = html.UnescapeString(title)
+	title = regexp.MustCompile(`(?i)\s*[-—|].*яндекс.*`).ReplaceAllString(title, "")
+	title = regexp.MustCompile(`(?i)\s*[-—|].*играть.*`).ReplaceAllString(title, "")
+	return strings.TrimSpace(title)
+}
+
+func fetchYandexMetadata(urlStr string) (title, image, desc string) {
+	client := http.Client{Timeout: 4 * time.Second}
+	req, err := http.NewRequest("GET", urlStr, nil)
+	if err != nil {
+		return "", "", ""
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return "", "", ""
+	}
+	defer resp.Body.Close()
+
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
+	if err != nil {
+		return "", "", ""
+	}
+	rawHTML := string(bodyBytes)
+
+	if m := metaOgTitleRe.FindStringSubmatch(rawHTML); len(m) > 1 {
+		title = cleanTitle(m[1])
+	} else if m := htmlTitleRe.FindStringSubmatch(rawHTML); len(m) > 1 {
+		title = cleanTitle(m[1])
+	}
+
+	if m := metaOgImageRe.FindStringSubmatch(rawHTML); len(m) > 1 {
+		image = html.UnescapeString(m[1])
+	}
+
+	if m := metaOgDescRe.FindStringSubmatch(rawHTML); len(m) > 1 {
+		desc = html.UnescapeString(strings.TrimSpace(m[1]))
+	}
+
+	return title, image, desc
+}
+
+// AddFromYandexURL преобразует ссылку или ID Яндекс Игры в новую запись каталога.
+func (c *Catalog) AddFromYandexURL(urlOrAppID, userTitle string) (Game, error) {
+	urlOrAppID = strings.TrimSpace(urlOrAppID)
+	if urlOrAppID == "" {
+		return Game{}, errors.New("ссылка или ID игры не может быть пустым")
+	}
+
+	appSlug := urlOrAppID
+	if strings.Contains(urlOrAppID, "/") {
+		parts := strings.Split(strings.TrimRight(urlOrAppID, "/"), "/")
+		appSlug = parts[len(parts)-1]
+	}
+
+	numericID := numericAppIDRe.FindString(appSlug)
+	if numericID == "" {
+		numericID = appSlug
+	}
+
+	gameID := "yandex-" + numericID
+	launchURL := urlOrAppID
+	if !strings.HasPrefix(launchURL, "http://") && !strings.HasPrefix(launchURL, "https://") {
+		launchURL = "https://yandex.ru/games/app/" + appSlug
+	}
+
+	// Если игра уже в каталоге, сразу отдаём
+	if existing, ok := c.Get(gameID); ok {
+		return existing, nil
+	}
+
+	metaTitle, metaImage, metaDesc := fetchYandexMetadata(launchURL)
+
+	title := userTitle
+	if title == "" {
+		title = metaTitle
+	}
+	if title == "" {
+		// Человекочитаемая замена из appSlug если нет заголовка
+		slugClean := strings.ReplaceAll(appSlug, "-", " ")
+		slugClean = numericAppIDRe.ReplaceAllString(slugClean, "")
+		title = strings.TrimSpace(slugClean)
+		if title == "" {
+			title = "Яндекс Игра " + numericID
+		} else {
+			title = strings.Title(title)
+		}
+	}
+
+	desc := metaDesc
+	if desc == "" {
+		desc = "Популярная браузерная игра из Яндекс Игр"
+	}
+
+	coverURL := metaImage
+	if coverURL == "" {
+		coverURL = "https://avatars.mds.yandex.net/get-games/" + numericID + "/m_1x1"
+	}
+
+	game := Game{
+		ID:          gameID,
+		Title:       title,
+		Description: desc,
+		Genres:      []string{"Яндекс Игры", "онлайн"},
+		CoverURL:    coverURL,
+		LaunchURL:   launchURL,
+	}
+
+	if err := c.AddGame(game); err != nil {
+		if existing, ok := c.Get(gameID); ok {
+			return existing, nil
+		}
+		return Game{}, err
+	}
+	return game, nil
 }
