@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Game } from "../api/types";
 import GameArtwork from "./GameArtwork.vue";
-import { getGameTheme } from "../utils/gameThemes";
+import GBox from "./gravity/GBox.vue";
+import GButton from "./gravity/GButton.vue";
+import GCard from "./gravity/GCard.vue";
+import GFlex from "./gravity/GFlex.vue";
+import GIcon from "./gravity/GIcon.vue";
+import GLabel from "./gravity/GLabel.vue";
+import GSkeleton from "./gravity/GSkeleton.vue";
+import GText from "./gravity/GText.vue";
 
 const props = defineProps<{
   games: readonly Game[];
@@ -15,81 +22,94 @@ const emit = defineEmits<{
 }>();
 
 const activeIndex = computed(() => {
-  const idx = props.games.findIndex((g) => g.id === props.activeId);
+  const idx = props.games.findIndex((game) => game.id === props.activeId);
   return idx >= 0 ? idx : 0;
 });
+
+/*
+ * Позиция карточек считается от focusIndex: у хоста он совпадает с выбранной
+ * игрой, гость может пролистать каталог, не меняя выбор.
+ */
+const focusIndex = ref(0);
+
+watch(
+  activeIndex,
+  (index) => {
+    focusIndex.value = index;
+  },
+  { immediate: true }
+);
+
+watch(
+  () => props.games.map((game) => game.id).join(","),
+  () => {
+    focusIndex.value = activeIndex.value;
+  }
+);
 
 function position(index: number): number {
   const total = props.games.length;
   if (total === 0) return 0;
-  let diff = (index - activeIndex.value) % total;
+  let diff = (index - focusIndex.value) % total;
   if (diff > total / 2) diff -= total;
   if (diff < -total / 2) diff += total;
   return diff;
 }
 
-const popId = ref<string | null>(null);
-const wrapping = ref(false);
-let popTimer: number | undefined;
-let wrapTimer: number | undefined;
 let wheelLock = false;
-
-// Touch swipe variables
 let touchStartX = 0;
 let touchStartY = 0;
 let isSwiping = false;
 
-function selectByIndex(index: number) {
-  if (!props.canSelect) return;
+function moveTo(index: number) {
   const total = props.games.length;
   if (total === 0) return;
   const wrapped = ((index % total) + total) % total;
+  focusIndex.value = wrapped;
+
+  if (!props.canSelect) return;
   const game = props.games[wrapped];
   if (!game || game.id === props.activeId) return;
-
-  wrapping.value = true;
-  window.clearTimeout(wrapTimer);
-  wrapTimer = window.setTimeout(() => {
-    wrapping.value = false;
-  }, 420);
   emit("select", game.id);
 }
 
-function onCardClick(game: Game, pos: number) {
-  if (pos !== 0) {
-    selectByIndex(props.games.indexOf(game));
-    return;
-  }
-  popId.value = game.id;
-  window.clearTimeout(popTimer);
-  popTimer = window.setTimeout(() => {
-    popId.value = null;
-  }, 240);
+function step(direction: number) {
+  if (props.games.length < 2) return;
+  moveTo(focusIndex.value + direction);
+}
+
+function onCardClick(game: Game) {
+  if (!props.canSelect) return;
+  const index = props.games.indexOf(game);
+  if (index >= 0) moveTo(index);
+}
+
+function cardProps(game: Game) {
+  return props.canSelect ? { onClick: () => onCardClick(game) } : {};
 }
 
 function onWheel(event: WheelEvent) {
-  if (!props.canSelect || wheelLock) return;
+  if (wheelLock || props.games.length < 2) return;
   if (Math.abs(event.deltaY) < 16 && Math.abs(event.deltaX) < 16) return;
   wheelLock = true;
-  const dir = (event.deltaY || event.deltaX) > 0 ? 1 : -1;
-  selectByIndex(activeIndex.value + dir);
+  step((event.deltaY || event.deltaX) > 0 ? 1 : -1);
   window.setTimeout(() => {
     wheelLock = false;
-  }, 220);
+  }, 240);
 }
 
-function onTouchStart(e: TouchEvent) {
-  if (e.touches.length !== 1) return;
-  const touch = e.touches[0];
+function onTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1) return;
+  const touch = event.touches[0];
   if (!touch) return;
   touchStartX = touch.clientX;
   touchStartY = touch.clientY;
   isSwiping = false;
 }
 
-function onTouchMove(e: TouchEvent) {
-  if (e.touches.length !== 1) return;
-  const touch = e.touches[0];
+function onTouchMove(event: TouchEvent) {
+  if (event.touches.length !== 1) return;
+  const touch = event.touches[0];
   if (!touch) return;
   const dx = touch.clientX - touchStartX;
   const dy = touch.clientY - touchStartY;
@@ -98,372 +118,411 @@ function onTouchMove(e: TouchEvent) {
   }
 }
 
-function onTouchEnd(e: TouchEvent) {
+function onTouchEnd(event: TouchEvent) {
   if (!isSwiping) return;
-  const touch = e.changedTouches[0];
+  const touch = event.changedTouches[0];
   if (!touch) return;
   const dx = touch.clientX - touchStartX;
   if (Math.abs(dx) > 40) {
-    if (dx < 0) {
-      selectByIndex(activeIndex.value + 1);
-    } else {
-      selectByIndex(activeIndex.value - 1);
-    }
+    step(dx < 0 ? 1 : -1);
   }
   isSwiping = false;
 }
 
 function onKey(event: KeyboardEvent) {
-  if (!props.canSelect) return;
+  if (props.games.length < 2) return;
+  const target = event.target as HTMLElement | null;
+  if (
+    target &&
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.isContentEditable ||
+      target.closest('[role="dialog"]'))
+  ) {
+    return;
+  }
+  if (document.querySelector('[role="dialog"]')) return;
   if (event.key === "ArrowLeft") {
     event.preventDefault();
-    selectByIndex(activeIndex.value - 1);
+    step(-1);
   }
   if (event.key === "ArrowRight") {
     event.preventDefault();
-    selectByIndex(activeIndex.value + 1);
+    step(1);
   }
 }
 
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
-  window.clearTimeout(popTimer);
-  window.clearTimeout(wrapTimer);
 });
 </script>
 
 <template>
-  <main
+  <section
     class="stage"
     @wheel.passive="onWheel"
     @touchstart.passive="onTouchStart"
     @touchmove.passive="onTouchMove"
     @touchend.passive="onTouchEnd"
   >
-    <button
-      v-if="canSelect"
-      type="button"
-      class="nav-arrow nav-prev"
-      aria-label="Предыдущая игра"
-      @click="selectByIndex(activeIndex - 1)"
-    >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="15 18 9 12 15 6" />
-      </svg>
-    </button>
+    <div class="deck">
+      <div v-if="games.length === 0" class="deck-track" aria-hidden="true">
+        <div v-for="n in 3" :key="n" class="deck-card" :data-pos="n - 2">
+          <GCard
+            view="outlined"
+            size="m"
+            style="--g-card-background-color: var(--app-surface); --g-card-border-color: var(--app-border); --g-card-border-radius: var(--deck-card-radius);"
+          >
+            <GFlex direction="column" gap="spacing-3" padding="spacing-4">
+              <GFlex alignItems="center" justifyContent="space-between" gap="spacing-2">
+                <GSkeleton variant="text" width="72px" />
+                <GSkeleton variant="text" width="56px" />
+              </GFlex>
 
-    <div class="carousel-track">
-      <article
-        v-for="(game, index) in games"
-        :key="game.id"
-        class="game-card"
-        :class="{
-          'anim-pop': popId === game.id,
-          'is-wrapping': wrapping,
-          'is-guest': !canSelect,
-        }"
-        :data-pos="position(index)"
-        :data-testid="`game-card-${game.id}`"
-        :style="{ background: getGameTheme(game.id).cardGradient }"
-        :aria-label="game.title"
-        @click="onCardClick(game, position(index))"
-      >
-        <div class="card-header">
-          <span class="card-genre">{{ game.genres[0] ?? "Игра" }}</span>
-          <span class="card-players">2+ игрока</span>
-        </div>
+              <GBox
+                alignSelf="center"
+                :width="{ xs: 120, m: 140, l: 160 }"
+                :height="{ xs: 120, m: 140, l: 160 }"
+                borderRadius="var(--g-border-radius-l)"
+                overflow="hidden"
+              >
+                <GSkeleton variant="rect" width="100%" height="100%" />
+              </GBox>
 
-        <div class="card-visual">
-          <GameArtwork :game="game" />
+              <GFlex direction="column" gap="spacing-1">
+                <GSkeleton variant="text" width="68%" />
+                <GSkeleton variant="text" width="100%" />
+                <GSkeleton variant="text" width="48%" />
+              </GFlex>
+            </GFlex>
+          </GCard>
         </div>
+      </div>
 
-        <div class="card-footer">
-          <div class="card-title-row">
-            <div class="card-title">{{ game.title }}</div>
-            <span v-if="position(index) === 0" class="selected-pill">Выбрана</span>
-          </div>
-          <div class="card-desc">{{ game.description }}</div>
+      <div v-else class="deck-track" role="radiogroup" aria-label="Каталог игр">
+        <div
+          v-for="(game, index) in games"
+          :key="game.id"
+          class="deck-card"
+          :class="{ 'is-selectable': canSelect }"
+          :data-pos="position(index)"
+          :data-testid="`game-card-${game.id}`"
+        >
+          <GCard
+            type="selection"
+            size="m"
+            :selected="game.id === activeId"
+            :aria-label="game.title"
+            :aria-disabled="!canSelect"
+            v-bind="cardProps(game)"
+            style="--g-card-background-color: var(--app-surface); --g-card-border-color: var(--app-border); --g-card-border-radius: var(--deck-card-radius);"
+          >
+            <GFlex direction="column" gap="spacing-3" padding="spacing-4">
+              <GFlex alignItems="center" justifyContent="space-between" gap="spacing-2">
+                <GLabel theme="normal" size="xs">{{ game.genres[0] ?? "Игра" }}</GLabel>
+                <GLabel theme="normal" size="xs">2+ игрока</GLabel>
+              </GFlex>
+
+              <GBox
+                alignSelf="center"
+                :width="{ xs: 120, m: 140, l: 160 }"
+                :height="{ xs: 120, m: 140, l: 160 }"
+                borderRadius="var(--g-border-radius-l)"
+                overflow="hidden"
+                style="background: var(--g-color-base-generic); box-shadow: 0 10px 24px var(--g-color-sfx-shadow);"
+              >
+                <GameArtwork :game="game" />
+              </GBox>
+
+              <GFlex direction="column" gap="spacing-1" style="min-width: 0;">
+                <GFlex
+                  alignItems="center"
+                  justifyContent="space-between"
+                  gap="spacing-2"
+                  style="min-width: 0;"
+                >
+                  <GText
+                    as="h3"
+                    variant="subheader-2"
+                    :ellipsis="true"
+                    style="min-width: 0;"
+                  >
+                    {{ game.title }}
+                  </GText>
+                  <GLabel
+                    v-if="game.id === activeId"
+                    theme="warning"
+                    size="xs"
+                    style="flex-shrink: 0;"
+                  >
+                    Выбрана
+                  </GLabel>
+                </GFlex>
+
+                <div class="deck-card__desc">
+                  <GText as="p" variant="body-1" color="secondary">
+                    {{ game.description }}
+                  </GText>
+                </div>
+              </GFlex>
+            </GFlex>
+          </GCard>
         </div>
-      </article>
+      </div>
+
+      <div v-if="games.length > 1" class="deck-arrow deck-arrow_prev">
+        <GButton
+          view="normal"
+          size="l"
+          pin="circle-circle"
+          aria-label="Предыдущая игра"
+          @click="step(-1)"
+        >
+          <GIcon name="chevron-left" :size="20" />
+        </GButton>
+      </div>
+
+      <div v-if="games.length > 1" class="deck-arrow deck-arrow_next">
+        <GButton
+          view="normal"
+          size="l"
+          pin="circle-circle"
+          aria-label="Следующая игра"
+          @click="step(1)"
+        >
+          <GIcon name="chevron-right" :size="20" />
+        </GButton>
+      </div>
     </div>
 
-    <button
-      v-if="canSelect"
-      type="button"
-      class="nav-arrow nav-next"
-      aria-label="Следующая игра"
-      @click="selectByIndex(activeIndex + 1)"
+    <GFlex
+      v-if="games.length > 0"
+      alignItems="center"
+      justifyContent="center"
+      gap="spacing-2"
+      wrap="wrap"
+      aria-live="polite"
     >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <polyline points="9 18 15 12 9 6" />
-      </svg>
-    </button>
-
-    <p v-if="!canSelect" class="deck-hint">Игру выбирает хост</p>
-  </main>
+      <GText variant="body-1" color="hint">
+        {{ focusIndex + 1 }} из {{ games.length }}
+      </GText>
+      <GText v-if="!canSelect" variant="body-1" color="hint">· Игру выбирает хост</GText>
+    </GFlex>
+  </section>
 </template>
 
 <style scoped>
 .stage {
+  --deck-height: 370px;
+
   position: relative;
   z-index: 10;
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 0;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+  min-height: calc(var(--deck-height) + var(--g-spacing-8));
   touch-action: pan-y;
 }
 
-.carousel-track {
+.deck {
+  --deck-card-width: 320px;
+  --deck-card-radius: var(--g-border-radius-l);
+  --deck-offset: 280px;
+
   position: relative;
   width: 100%;
-  height: 380px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.game-card {
-  position: absolute;
-  width: 320px;
-  height: 350px;
-  border-radius: var(--r-lg);
-  cursor: pointer;
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 18px;
+  height: var(--deck-height);
   overflow: hidden;
-  box-shadow:
-    var(--shadow-md),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.deck-track {
+  position: absolute;
+  inset: 0;
+  perspective: 1400px;
+  perspective-origin: 50% 45%;
+}
+
+.deck-card {
+  --deck-x: 0px;
+  --deck-z: -420px;
+  --deck-rotate: 0deg;
+  --deck-scale: 0.78;
+
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--deck-card-width);
+  z-index: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -50%) translateX(var(--deck-x)) translateZ(var(--deck-z))
+    rotateY(var(--deck-rotate)) scale(var(--deck-scale));
+  transform-origin: center center;
   transition:
-    transform 0.3s var(--ease-out),
-    opacity 0.24s var(--ease-out),
-    border-color 0.2s var(--ease-out),
-    box-shadow 0.24s var(--ease-out);
+    transform 460ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 320ms ease,
+    box-shadow 320ms ease;
+  border-radius: var(--deck-card-radius);
+  box-shadow: 0 6px 18px var(--g-color-sfx-shadow);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
 }
 
-.card-header {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+.deck-card[data-pos="0"] {
+  --deck-x: 0px;
+  --deck-z: 40px;
+  --deck-rotate: 0deg;
+  --deck-scale: 1;
+
+  z-index: 30;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  box-shadow: 0 10px 28px var(--g-color-sfx-shadow);
 }
 
-.card-genre {
-  background: var(--surface-3);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
+.deck-card[data-pos="-1"],
+.deck-card[data-pos="1"] {
+  --deck-z: -110px;
+  --deck-scale: 0.9;
+
+  z-index: 20;
+  opacity: 0.8;
+  visibility: visible;
+  pointer-events: auto;
 }
 
-.card-players {
-  background: rgba(255, 255, 255, 0.86);
-  border: 1px solid var(--border);
-  color: var(--faint);
-  font-size: 11px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  white-space: nowrap;
+.deck-card[data-pos="-1"] {
+  --deck-x: calc(var(--deck-offset) * -1);
+  --deck-rotate: 26deg;
 }
 
-.card-visual {
-  position: relative;
-  z-index: 3;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 8px 0;
+.deck-card[data-pos="1"] {
+  --deck-x: var(--deck-offset);
+  --deck-rotate: -26deg;
 }
 
-.card-footer {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.deck-card[data-pos="-2"],
+.deck-card[data-pos="2"] {
+  --deck-z: -240px;
+  --deck-scale: 0.84;
+
+  z-index: 10;
+  opacity: 0.35;
+  visibility: visible;
+  pointer-events: none;
 }
 
-.card-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.deck-card[data-pos="-2"] {
+  --deck-x: calc(var(--deck-offset) * -1.72);
+  --deck-rotate: 32deg;
 }
 
-.card-title {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-  color: var(--text);
+.deck-card[data-pos="2"] {
+  --deck-x: calc(var(--deck-offset) * 1.72);
+  --deck-rotate: -32deg;
 }
 
-.selected-pill {
-  flex-shrink: 0;
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--accent-ink);
-  background: var(--accent);
-  padding: 2px 8px;
-  border-radius: var(--r-pill);
+.deck-card.is-selectable[data-pos="0"]:hover {
+  --deck-z: 64px;
 }
 
-.card-desc {
-  font-size: 12.5px;
-  font-weight: 400;
-  color: var(--muted);
-  line-height: 1.45;
+.deck-card.is-selectable[data-pos="-1"]:hover,
+.deck-card.is-selectable[data-pos="1"]:hover {
+  opacity: 1;
+}
+
+.deck-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 40;
+  transform: translateY(-50%);
+}
+
+.deck-arrow_prev {
+  left: var(--g-spacing-4);
+}
+
+.deck-arrow_next {
+  right: var(--g-spacing-4);
+}
+
+.deck-card__desc {
+  min-height: calc(var(--g-text-body-1-line-height) * 2);
+}
+
+.deck-card__desc :deep(p) {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.game-card[data-pos="0"] {
-  transform: translateX(0) scale(1);
-  z-index: 30;
-  opacity: 1;
-  border-color: rgba(255, 208, 13, 0.95);
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 1px rgba(255, 208, 13, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-.game-card[data-pos="0"]:not(.is-guest):hover {
-  transform: translateX(0) translateY(-3px) scale(1.005);
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 1px rgba(255, 208, 13, 0.9),
-    0 24px 48px rgba(45, 45, 47, 0.18);
-}
-
-.game-card[data-pos="-1"] {
-  transform: translateX(-296px) scale(0.84);
-  z-index: 20;
-  opacity: 0.82;
-}
-
-.game-card[data-pos="1"] {
-  transform: translateX(296px) scale(0.84);
-  z-index: 20;
-  opacity: 0.82;
-}
-
-.game-card[data-pos="-1"]:not(.is-guest):hover {
-  opacity: 1;
-  transform: translateX(-296px) scale(0.86);
-}
-
-.game-card[data-pos="1"]:not(.is-guest):hover {
-  opacity: 1;
-  transform: translateX(296px) scale(0.86);
-}
-
-.game-card[data-pos="-2"] {
-  transform: translateX(-460px) scale(0.72);
-  z-index: 10;
-  opacity: 0.52;
-}
-
-.game-card[data-pos="2"] {
-  transform: translateX(460px) scale(0.72);
-  z-index: 10;
-  opacity: 0.52;
-}
-
-.game-card.is-guest {
-  cursor: default;
-}
-
-.game-card.is-wrapping {
-  opacity: 0.4 !important;
-}
-
-.anim-pop {
-  transform: translateX(0) scale(0.985) !important;
-}
-
-.nav-arrow {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 40;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background 0.16s var(--ease-out),
-    border-color 0.16s var(--ease-out),
-    transform 0.16s var(--ease-out);
-}
-
-.nav-arrow:hover {
-  background: var(--surface-2);
-  border-color: rgba(45, 45, 47, 0.24);
-}
-
-.nav-arrow:active {
-  transform: translateY(-50%) scale(0.95);
-}
-
-.nav-prev {
-  left: max(20px, calc(50% - 460px));
-}
-
-.nav-next {
-  right: max(20px, calc(50% - 460px));
-}
-
-.deck-hint {
-  position: absolute;
-  bottom: 0;
-  margin: 0;
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  color: var(--faint);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-@media (max-width: 960px) {
-  .game-card {
-    width: 260px;
-    height: 300px;
+@media (max-width: 1100px) {
+  .stage {
+    --deck-height: 350px;
   }
-  .game-card[data-pos="-1"] {
-    transform: translateX(-175px) scale(0.84);
+
+  .deck {
+    --deck-card-width: 300px;
+    --deck-offset: 250px;
   }
-  .game-card[data-pos="1"] {
-    transform: translateX(175px) scale(0.84);
+
+  .deck-arrow_prev {
+    left: var(--g-spacing-2);
   }
-  .nav-prev {
-    left: 12px;
+
+  .deck-arrow_next {
+    right: var(--g-spacing-2);
   }
-  .nav-next {
-    right: 12px;
+}
+
+@media (max-width: 900px) {
+  .stage {
+    --deck-height: 340px;
+  }
+
+  .deck {
+    --deck-card-width: 280px;
+    --deck-offset: 225px;
+  }
+}
+
+@media (max-width: 640px) {
+  .stage {
+    --deck-height: 320px;
+  }
+
+  .deck {
+    --deck-card-width: 260px;
+    --deck-offset: 200px;
+  }
+
+  .deck-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .stage {
+    --deck-height: 312px;
+  }
+
+  .deck {
+    --deck-card-width: 248px;
+    --deck-offset: 186px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-card {
+    transition: none;
   }
 }
 </style>

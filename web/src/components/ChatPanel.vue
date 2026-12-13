@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { ref, watch, nextTick } from "vue";
+import { computed, ref, watch, nextTick } from "vue";
 import type { ChatMessage } from "../api/types";
+import GBox from "./gravity/GBox.vue";
+import GButton from "./gravity/GButton.vue";
+import GCard from "./gravity/GCard.vue";
+import GDivider from "./gravity/GDivider.vue";
+import GFlex from "./gravity/GFlex.vue";
+import GIcon from "./gravity/GIcon.vue";
+import GLabel from "./gravity/GLabel.vue";
+import GText from "./gravity/GText.vue";
+import GTextInput from "./gravity/GTextInput.vue";
 
 const props = defineProps<{
   messages: ChatMessage[];
@@ -13,6 +22,11 @@ const emit = defineEmits<{
 
 const text = ref("");
 const messagesContainer = ref<HTMLDivElement | null>(null);
+
+const controlProps = computed(() => ({
+  maxLength: 300,
+  autoComplete: "off",
+}));
 
 function handleSend() {
   const val = text.value.trim();
@@ -29,9 +43,26 @@ function scrollToBottom() {
   });
 }
 
-watch(() => props.messages.length, () => {
-  scrollToBottom();
-}, { immediate: true });
+watch(
+  () => props.messages.length,
+  () => {
+    scrollToBottom();
+  },
+  { immediate: true }
+);
+
+function messageStyle(msg: ChatMessage) {
+  const isSelf = msg.pid === props.currentPid;
+  return {
+    maxWidth: "88%",
+    alignSelf: isSelf ? "flex-end" : "flex-start",
+    "--g-card-background-color": isSelf
+      ? "var(--g-color-base-selection)"
+      : "var(--app-surface)",
+    "--g-card-border-color": isSelf ? "var(--g-color-line-brand)" : "var(--app-border)",
+    "--g-card-border-radius": "var(--g-border-radius-l)",
+  };
+}
 
 function formatTime(tsStr: string): string {
   try {
@@ -44,207 +75,106 @@ function formatTime(tsStr: string): string {
 </script>
 
 <template>
-  <div class="metro-chat-card">
-    <header class="metro-chat-header">
-      <div class="header-title">
-        <span class="chat-icon">💬</span>
-        <h3>ЧАТ ЛОББИ</h3>
-      </div>
-      <span class="chat-count-pill">{{ messages.length }}</span>
-    </header>
+  <GFlex
+    direction="column"
+    height="100%"
+    style="min-height: 0; background: var(--app-surface);"
+  >
+    <GFlex
+      alignItems="center"
+      justifyContent="space-between"
+      paddingBlock="spacing-4"
+      paddingInline="spacing-5"
+    >
+      <GFlex alignItems="center" gap="spacing-2">
+        <GText as="h2" variant="subheader-2">Чат лобби</GText>
+        <GLabel theme="normal" size="xs">{{ messages.length }}</GLabel>
+      </GFlex>
+    </GFlex>
 
-    <div ref="messagesContainer" class="messages-list">
-      <div v-if="messages.length === 0" class="empty-chat">
-        Сообщений нет. Напишите первое!
-      </div>
-      <div
+    <GDivider />
+
+    <div ref="messagesContainer" class="chat-panel__messages">
+      <GBox
+        v-if="messages.length === 0"
+        textAlign="center"
+        style="margin: auto; max-width: 30ch;"
+      >
+        <GText variant="body-1" color="hint">Сообщений нет. Напишите первое!</GText>
+      </GBox>
+
+      <GCard
         v-for="msg in messages"
         :key="msg.id"
-        class="chat-bubble"
-        :class="{ 'self-msg': msg.pid === currentPid }"
+        view="outlined"
+        size="m"
+        :style="messageStyle(msg)"
       >
-        <div class="msg-meta">
-          <span class="sender-name">{{ msg.senderName }}</span>
-          <span class="msg-time">{{ formatTime(msg.ts) }}</span>
-        </div>
-        <div class="msg-text">{{ msg.text }}</div>
-      </div>
+        <GFlex
+          direction="column"
+          gap="spacing-half"
+          paddingBlock="spacing-2"
+          paddingInline="spacing-3"
+        >
+          <GFlex alignItems="baseline" justifyContent="space-between" gap="spacing-2">
+            <GText variant="caption-2" color="secondary">{{ msg.senderName }}</GText>
+            <GText variant="caption-2" color="hint">{{ formatTime(msg.ts) }}</GText>
+          </GFlex>
+          <GBox style="word-break: break-word;">
+            <GText variant="body-1">{{ msg.text }}</GText>
+          </GBox>
+        </GFlex>
+      </GCard>
     </div>
 
-    <form class="chat-input-form" @submit.prevent="handleSend">
-      <input
-        v-model="text"
-        type="text"
-        placeholder="Сообщение…"
-        class="metro-input"
-        maxlength="300"
-      />
-      <button type="submit" class="metro-send-btn" :disabled="!text.trim()">
-        ➔
-      </button>
-    </form>
-  </div>
+    <GDivider />
+
+    <GFlex
+      as="form"
+      alignItems="center"
+      gap="spacing-2"
+      paddingBlock="spacing-3"
+      paddingInline="spacing-4"
+      style="background: var(--app-surface); flex-shrink: 0;"
+      @submit.prevent="handleSend"
+    >
+      <GBox :flexGrow="1" style="min-width: 0;">
+        <GTextInput
+          v-model="text"
+          size="l"
+          type="text"
+          placeholder="Сообщение…"
+          :control-props="controlProps"
+        />
+      </GBox>
+      <GButton
+        view="action"
+        size="l"
+        type="submit"
+        :disabled="!text.trim()"
+        aria-label="Отправить сообщение"
+      >
+        <GIcon name="paper-plane" :size="16" />
+      </GButton>
+    </GFlex>
+  </GFlex>
 </template>
 
 <style scoped>
-.metro-chat-card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  width: 100%;
-  background: rgba(255, 253, 247, 0.98);
-  backdrop-filter: blur(10px);
-  border: 4px solid var(--ink-black);
-  border-radius: 26px;
-  box-shadow: 0 10px 0 var(--ink-black), inset 0 3px 0 #fff;
-  overflow: hidden;
-}
-
-.metro-chat-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background: linear-gradient(180deg, #ffe853 0%, #ffb800 100%);
-  color: var(--ink-black);
-  border-bottom: 3.5px solid var(--ink-black);
-}
-
-.header-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.header-title h3 {
-  font-size: 14px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  margin: 0;
-  color: var(--ink-black);
-}
-
-.chat-count-pill {
-  background: var(--ink-black);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 900;
-  padding: 2px 10px;
-  border-radius: var(--r-pill);
-  border: 2px solid #fff;
-}
-
-.messages-list {
+.chat-panel__messages {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 12px;
+  padding: var(--g-spacing-4) var(--g-spacing-5);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  background: #f7f3e9;
+  gap: var(--g-spacing-2);
+  background: var(--app-surface-muted);
 }
 
-.empty-chat {
-  color: #777;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: center;
-  margin: auto;
-}
-
-.chat-bubble {
-  display: flex;
-  flex-direction: column;
-  align-self: flex-start;
-  max-width: 88%;
-  background: #ffffff;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 8px 12px;
-  box-shadow: 0 3.5px 0 var(--ink-black);
-}
-
-.chat-bubble.self-msg {
-  align-self: flex-end;
-  background: #d0f8ff;
-  border-color: var(--ink-black);
-}
-
-.msg-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11px;
-  margin-bottom: 2px;
-}
-
-.sender-name {
-  font-weight: 900;
-  color: #0081cb;
-  text-transform: uppercase;
-}
-
-.self-msg .sender-name {
-  color: #2e7d32;
-}
-
-.msg-time {
-  color: #777;
-  font-weight: 700;
-  font-size: 10px;
-}
-
-.msg-text {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ink-black);
-  word-break: break-word;
-}
-
-.chat-input-form {
-  display: flex;
-  gap: 8px;
-  padding: 12px;
-  background: #fffdf5;
-  border-top: 3.5px solid var(--ink-black);
-}
-
-.metro-input {
-  flex: 1;
-  background: #fff;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 8px 12px;
-  color: var(--ink-black);
-  font-size: 13px;
-  font-weight: 800;
-  outline: none;
-}
-
-.metro-input:focus {
-  box-shadow: 0 3px 0 var(--ink-black);
-}
-
-.metro-send-btn {
-  background: linear-gradient(180deg, #3df24f 0%, #16bf27 100%);
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 6px 16px;
-  font-weight: 900;
-  font-size: 15px;
-  cursor: pointer;
-  box-shadow: 0 3.5px 0 var(--ink-black);
-  transition: transform 0.2s;
-}
-
-.metro-send-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-}
-
-.metro-send-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+@media (max-width: 640px) {
+  .chat-panel__messages {
+    padding-inline: var(--g-spacing-4);
+  }
 }
 </style>
