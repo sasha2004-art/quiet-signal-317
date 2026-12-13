@@ -108,6 +108,7 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 	r.version++
 	for _, item := range r.participants {
 		item.Ready = false
+		item.InGame = false
 		if item.GameTimes != nil {
 			item.GameTime = item.GameTimes[gameID]
 		} else {
@@ -124,6 +125,7 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 
 	res := CommandResult{Seq: ev.Seq, Version: r.version}
 	p.commands.put(commandID, res)
+	r.persistLocked()
 	return res, nil
 }
 
@@ -161,6 +163,7 @@ func (r *Room) SetReady(pid, commandID string, ready bool) (CommandResult, error
 	}, true)
 	res := CommandResult{Seq: ev.Seq, Version: r.version}
 	p.commands.put(commandID, res)
+	r.persistLocked()
 	return res, nil
 }
 
@@ -223,6 +226,13 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 		GameURL:  gameURL,
 	}
 	r.launchVersion = r.version
+	// Запуск открывает оверлей у всех, кто в сети: иначе гость получает
+	// inGame=false в game_time_updated и оверлей закрывается через 3 секунды.
+	for _, item := range r.participants {
+		if item.Status == StatusConnected {
+			item.InGame = true
+		}
+	}
 	ev := r.appendEventLocked(EventLaunched, pid, map[string]any{
 		"launchId": launchID,
 		"gameId":   r.gameID,
@@ -232,6 +242,7 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 
 	res := CommandResult{Seq: ev.Seq, Version: r.version, Data: *r.launch}
 	p.commands.put(commandID, res)
+	r.persistLocked()
 	return res, nil
 }
 
@@ -262,9 +273,11 @@ func (r *Room) SendChatMessage(pid, text string) (CommandResult, error) {
 		r.chatMessages = r.chatMessages[len(r.chatMessages)-100:]
 	}
 
-	r.version++
+	// Чат не входит в optimistic-lock состояние: version не меняем,
+	// иначе сообщение гостя ломает expectedVersion у хоста.
 	ev := r.appendEventLocked(EventChatMessage, pid, cMsg, true)
 
+	r.persistLocked()
 	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
 }
 
@@ -283,7 +296,6 @@ func (r *Room) SetInGame(pid string, inGame bool) (CommandResult, error) {
 	}
 
 	p.InGame = inGame
-	r.version++
 	eventType := EventGameEntered
 	if !inGame {
 		eventType = EventGameExited
@@ -296,6 +308,7 @@ func (r *Room) SetInGame(pid string, inGame bool) (CommandResult, error) {
 		"gameTime": p.GameTime,
 	}, true)
 
+	r.persistLocked()
 	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
 }
 
@@ -314,6 +327,9 @@ func (r *Room) UpdateGameTime(pid string, addSeconds int64) (CommandResult, erro
 	}
 
 	if addSeconds > 0 {
+		if addSeconds > 3600 {
+			addSeconds = 3600
+		}
 		gID := r.gameID
 		if gID == "" {
 			gID = "default"
@@ -322,7 +338,8 @@ func (r *Room) UpdateGameTime(pid string, addSeconds int64) (CommandResult, erro
 		p.GameTime = p.GameTimes[gID]
 	}
 
-	r.version++
+	// Таймер тикает каждые 3 секунды; version не трогаем, иначе
+	// ready/launch ловят ложный stale_version.
 	ev := r.appendEventLocked(EventGameTimeUpdated, pid, map[string]any{
 		"pid":       pid,
 		"gameId":    r.gameID,
@@ -331,6 +348,7 @@ func (r *Room) UpdateGameTime(pid string, addSeconds int64) (CommandResult, erro
 		"inGame":    p.InGame,
 	}, true)
 
+	r.persistLocked()
 	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
 }
 
@@ -350,7 +368,6 @@ func (r *Room) InviteUser(fromPid, toUsername string) (CommandResult, error) {
 	}
 
 	inviteID := fmt.Sprintf("inv_%d_%s", r.now().UnixNano(), toUsername)
-	r.version++
 	ev := r.appendEventLocked(EventUserInvited, fromPid, map[string]any{
 		"inviteId":   inviteID,
 		"roomCode":   r.code,
@@ -360,5 +377,6 @@ func (r *Room) InviteUser(fromPid, toUsername string) (CommandResult, error) {
 		"createdAt":  r.now().Format(time.RFC3339),
 	}, true)
 
-	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
+	r.persistLocked()
+	return CommandResult{Seq: ev.Seq, Version: r.version, Data: inviteID}, nil
 }

@@ -18,15 +18,19 @@
 > **Осталось до защиты:** fallback-видео 3–5 мин; 3 прогона демо; e2e host disconnect,
 > room_full/404; T5.5 (два устройства) и T5.6 (rollback drill); полировка 900–1100 px.
 >
-> **Известные долги:** `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` не проверяет
-> членство; `leave` без идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
+> **Известные долги:** `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; подпись `pid`;
+> политика lost-участников; Caddy/unit/`room-deploy` ставятся вручную; fallback-видео.
 >
-> **Не входит:** persistence, 3+ UI, чат, mobile, admin mode.
+> **Вне MVP:** 3+ UI, mobile, admin mode.
 >
 > **v0.6 (ветка `research/yandex-games-api`, 13.12.2026):** R-YG-1…R-YG-5 done —
 > Яндекс ID OAuth (`/api/auth/*`, `/api/me`, `you.account`, `participants[].avatarUrl`),
 > каталог только мультиплеерных игр Яндекс Игр (тег 177) с fallback-snapshot,
 > UI-кнопка входа и фото-аватары. R-YG-6 (полный каталог с поиском) — после хакатона.
+>
+> **v0.7 (13.12.2026):** Phase 6 — SQLite-персистентность комнат/чата/сессий/каталога,
+> парсинг сессионных тегов 177/957, hardening после аудита (deep-copy снапшота,
+> grace-период хоста, stale_version, idempotent leave), e2e 6 + `verify-persistence.sh`.
 
 ---
 
@@ -113,6 +117,18 @@
 | T5.4 | Проверка SSE через прокси: два браузера, событие ready < 1 с, нет буферизации | 20 | — | Событие приходит мгновенно; `curl -N https://<домен>/api/.../events` стримит |
 | T5.5 | Публичный e2e: два устройства/сети, join, ready, launch, F5 | 25 | — | Сценарий проходит; `recoveryMs` записан |
 | T5.6 | Учебный rollback: сломать healthcheck, убедиться, что `room.prev` вернулся | 20 | `deploy/remote.sh` | Job красный, сервис жив на предыдущей версии |
+
+---
+
+## Phase 6 — Персистентность, каталог, hardening (v0.7, 13.12)
+
+| ID | Задача | Файлы | Verification |
+|---|---|---|---|
+| T6.1 | SQLite-персистентность комнат: `room_states`, async-writer с дебаунсом, restore при старте, lost-статусы | `internal/room/persist.go`, `internal/db/room_state.go`, `cmd/server/main.go` | `./scripts/verify-persistence.sh`; `go test -race ./internal/room ./internal/db ./internal/httpapi` |
+| T6.2 | Автопарсинг сессионных игр Яндекса: теги 177/957, дедуп, фильтр по рейтингу, periodic refresh, кэш каталога в БД | `internal/catalog/yandex.go`, `internal/catalog/catalog.go`, `internal/db/catalog.go` | `go test ./internal/catalog`; `curl /api/catalog` при `CATALOG_SOURCE=yandex` |
+| T6.3 | Персистентность входов: `users.avatar_url`, `sessions.expires_at`, store-адаптер в auth | `internal/auth/auth.go`, `internal/db/auth.go` | `go test ./internal/auth ./internal/db` |
+| T6.4 | Hardening аудита: deep-copy `GameTimes`, grace-период lost/host, idempotent `leave`, membership `/log`, SSRF allowlist, инвайты dismiss | `internal/room/*`, `internal/httpapi/*`, `web/**` | `go test -race ./...`, `pnpm --dir web build`, e2e 6 |
+| T6.5 | Доказательства и docs: `verify-persistence.sh`, README (версии/env/сброс/измерения), demo по критериям | `scripts/`, `README.md`, `docs/demo.md` | скрипты печатают `RESULT: ...=1`; жюри повторяет по demo |
 
 ---
 

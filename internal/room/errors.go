@@ -14,4 +14,5 @@ var (
 	ErrEmptyCommand = errors.New("empty command id")
 	ErrNoGame       = errors.New("game is not selected")
 	ErrUserBusy     = errors.New("пользователь уже находится в игре в другой комнате")
+	ErrTooManyRooms = errors.New("too many persistent rooms")
 )

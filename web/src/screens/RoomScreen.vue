@@ -11,7 +11,6 @@ import LogPanel from "../components/LogPanel.vue";
 import ChatPanel from "../components/ChatPanel.vue";
 import InviteModal from "../components/InviteModal.vue";
 import AddGameModal from "../components/AddGameModal.vue";
-import InviteNotificationModal from "../components/InviteNotificationModal.vue";
 import GameIframeModal from "../components/GameIframeModal.vue";
 import GAlert from "../components/gravity/GAlert.vue";
 import GBox from "../components/gravity/GBox.vue";
@@ -60,12 +59,14 @@ const {
 } = useRoom(props.initial);
 
 const isSelfInGame = computed(() => self.value?.inGame ?? false);
+const overlayPaused = ref(false);
+const timerActive = computed(() => isSelfInGame.value && !overlayPaused.value);
 const roomCodeRef = computed(() => room.value.code);
 const serverGameTimeRef = computed(() => self.value?.gameTime ?? 0);
 
 const { formattedTime } = useGameTimer(
   roomCodeRef,
-  isSelfInGame,
+  timerActive,
   connection,
   serverGameTimeRef
 );
@@ -75,7 +76,6 @@ const chatOpen = ref(false);
 const inviteModalOpen = ref(false);
 const addGameModalOpen = ref(false);
 const { currentUser, authEnabled, checkAuth } = useAuth();
-const incomingInvite = ref<{ fromName: string; roomCode: string } | null>(null);
 
 onMounted(() => {
   void checkAuth();
@@ -106,21 +106,9 @@ watch(
   }
 );
 
-watch(
-  () => log.value[0],
-  (latest) => {
-    if (latest && latest.type === "user_invited") {
-      const summary = latest.summary;
-      const login = currentUser.value?.login;
-      if (summary && login && summary.toLowerCase().includes(login.toLowerCase())) {
-        incomingInvite.value = {
-          fromName: "Игрок",
-          roomCode: room.value.code,
-        };
-      }
-    }
-  }
-);
+watch(isSelfInGame, (active) => {
+  if (!active) overlayPaused.value = false;
+});
 
 const gamesCountLabel = computed(() => {
   const count = games.value.length;
@@ -155,7 +143,9 @@ const hint = computed(() => {
   return isHost.value ? "Все готовы — запускайте" : "Ждём запуска от хоста";
 });
 
-const emptySlots = computed(() => Math.max(0, 3 - room.value.participants.length));
+const emptySlots = computed(() =>
+  Math.max(0, room.value.maxParticipants - room.value.participants.length)
+);
 const inviteUrl = computed(() => `${window.location.origin}/?room=${encodeURIComponent(room.value.code)}`);
 
 function showToast(message: string) {
@@ -183,6 +173,7 @@ async function onSelect(gameId: string) {
 async function onLaunch() {
   if (launching.value) return;
   if (room.value.launch || autoGameUrl.value) {
+    overlayPaused.value = false;
     await setInGame(true);
     return;
   }
@@ -192,6 +183,7 @@ async function onLaunch() {
   try {
     const url = await launch();
     if (url) {
+      overlayPaused.value = false;
       await setInGame(true);
     }
   } finally {
@@ -199,17 +191,15 @@ async function onLaunch() {
   }
 }
 
-async function togglePauseGame() {
-  if (isSelfInGame.value) {
-    await setInGame(false);
-    showToast("Таймер поставлен на паузу");
-  } else {
-    await setInGame(true);
-    showToast("Игра возобновлена!");
-  }
+function togglePauseGame() {
+  // Пауза — только локальный таймер: серверный inGame остаётся true,
+  // иначе оверлей размонтируется и iframe закрывается.
+  overlayPaused.value = !overlayPaused.value;
+  showToast(overlayPaused.value ? "Таймер поставлен на паузу" : "Игра возобновлена!");
 }
 
 async function handleExitGame() {
+  overlayPaused.value = false;
   await setInGame(false);
 }
 
@@ -399,7 +389,7 @@ onBeforeUnmount(() => {
             <GFlex alignItems="baseline" gap="spacing-2">
               <GText as="h2" variant="subheader-2">Участники</GText>
               <GText variant="body-1" color="secondary">
-                {{ room.participants.length }} из 3
+                {{ room.participants.length }} из {{ room.maxParticipants }}
               </GText>
             </GFlex>
 
@@ -523,7 +513,7 @@ onBeforeUnmount(() => {
       :game-url="autoGameUrl || activeGame?.launchUrl || ''"
       :game-title="activeGame?.title"
       :formatted-time="formattedTime()"
-      :is-paused="!isSelfInGame"
+      :is-paused="overlayPaused"
       @toggle-pause="togglePauseGame"
       @close="handleExitGame"
     />
@@ -539,14 +529,6 @@ onBeforeUnmount(() => {
       v-if="addGameModalOpen"
       @add="handleAddGame"
       @close="addGameModalOpen = false"
-    />
-
-    <InviteNotificationModal
-      v-if="incomingInvite"
-      :from-name="incomingInvite.fromName"
-      :room-code="incomingInvite.roomCode"
-      @accept="incomingInvite = null"
-      @reject="incomingInvite = null"
     />
 
     <div v-if="error" class="room-error" role="alert">

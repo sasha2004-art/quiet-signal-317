@@ -162,9 +162,57 @@ func TestLaunchRulesAndIdempotency(t *testing.T) {
 	}
 }
 
+func TestLaunchMarksEveryoneInGame(t *testing.T) {
+	t.Parallel()
+
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ChangeGame("p1", "g1", "game-1", r.Snapshot().Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SetReady("p1", "r1", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SetReady("p2", "r2", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.LaunchGame("p1", "l1", r.Snapshot().Version, "https://yandex.ru/games/app/test"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range r.Snapshot().Participants {
+		if !p.InGame {
+			t.Fatalf("participant %s inGame = false, want true after launch", p.PID)
+		}
+	}
+}
+
+func TestChatAndTimerDoNotBumpVersion(t *testing.T) {
+	t.Parallel()
+
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	before := r.Snapshot().Version
+
+	if _, err := r.SendChatMessage("p2", "привет"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.UpdateGameTime("p2", 3); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Snapshot().Version; got != before {
+		t.Fatalf("version = %d, want %d: chat/timer must not lock state", got, before)
+	}
+}
+
 func TestHostTransferOnDisconnect(t *testing.T) {
 	t.Parallel()
 	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	r.lostGrace = 20 * time.Millisecond
 	_, _ = r.Join("p2", "Боря")
 
 	_, _, _, _, cancelHost, err := r.Subscribe("p1", 0)
@@ -173,10 +221,7 @@ func TestHostTransferOnDisconnect(t *testing.T) {
 	}
 	cancelHost()
 
-	state := r.Snapshot()
-	if state.HostPID != "p2" {
-		t.Fatalf("host = %q, want p2", state.HostPID)
-	}
+	state := waitForHost(t, r, "p2")
 	var host *Participant
 	for i := range state.Participants {
 		if state.Participants[i].PID == "p1" {
@@ -204,6 +249,53 @@ func TestHostTransferOnDisconnect(t *testing.T) {
 	if got := r.Snapshot().HostPID; got != "p2" {
 		t.Fatalf("host after reconnect = %q, want p2", got)
 	}
+}
+
+func TestReconnectWithinGraceKeepsHost(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	r.lostGrace = 200 * time.Millisecond
+	_, _ = r.Join("p2", "Боря")
+
+	_, _, _, _, cancel, err := r.Subscribe("p1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+
+	// F5: новая страница подключается почти сразу.
+	time.Sleep(20 * time.Millisecond)
+	_, _, _, _, cancelAgain, err := r.Subscribe("p1", r.Snapshot().Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelAgain()
+
+	time.Sleep(300 * time.Millisecond)
+	state := r.Snapshot()
+	if state.HostPID != "p1" {
+		t.Fatalf("host after F5 = %q, want p1", state.HostPID)
+	}
+	for _, p := range state.Participants {
+		if p.PID == "p1" && p.Status != StatusConnected {
+			t.Fatalf("host status = %s", p.Status)
+		}
+	}
+}
+
+func waitForHost(t *testing.T, r *Room, want string) State {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	var state State
+	for time.Now().Before(deadline) {
+		state = r.Snapshot()
+		if state.HostPID == want {
+			return state
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("host never became %q, last = %q", want, state.HostPID)
+	return state
 }
 
 func TestChangeGameClearsLaunch(t *testing.T) {

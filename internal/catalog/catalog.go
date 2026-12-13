@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -100,6 +101,34 @@ func (c *Catalog) Games() []Game {
 	return out
 }
 
+// LoadSnapshot подставляет игры, сохранённые в БД при прошлом запуске.
+// Ошибка парсинга не должна мешать старту: вызывающий решает, что делать.
+func (c *Catalog) LoadSnapshot(games []Game) error {
+	byID, err := indexGames(games)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	known := make(map[string]Game, len(c.byID)+len(byID))
+	for id, game := range c.byID {
+		known[id] = game
+	}
+	for id, game := range byID {
+		known[id] = game
+	}
+	c.games = games
+	c.byID = known
+	return nil
+}
+
+// SnapshotJSON сериализует текущую витрину для сохранения в БД.
+func (c *Catalog) SnapshotJSON() ([]byte, error) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return json.Marshal(c.games)
+}
+
 func (c *Catalog) Get(id string) (Game, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -130,7 +159,16 @@ var (
 	metaOgDescRe   = regexp.MustCompile(`(?i)<meta\s+(?:property=["']og:description["']|name=["']description["'])\s+content=["']([^"']+)["']`)
 	htmlTitleRe    = regexp.MustCompile(`(?i)<title>([^<]+)</title>`)
 	numericAppIDRe = regexp.MustCompile(`\d+`)
+	appSlugRe      = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 )
+
+func isYandexHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "yandex.ru" || host == "yandex.com" {
+		return true
+	}
+	return strings.HasSuffix(host, ".yandex.ru") || strings.HasSuffix(host, ".yandex.com")
+}
 
 func cleanTitle(title string) string {
 	title = html.UnescapeString(title)
@@ -140,17 +178,31 @@ func cleanTitle(title string) string {
 }
 
 func fetchYandexMetadata(urlStr string) (title, image, desc string) {
-	client := http.Client{Timeout: 4 * time.Second}
+	client := http.Client{
+		Timeout: 4 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return errors.New("too many redirects")
+			}
+			if !isYandexHost(req.URL.Hostname()) {
+				return errors.New("redirect outside yandex.ru")
+			}
+			return nil
+		},
+	}
 	req, err := http.NewRequest("GET", urlStr, nil)
 	if err != nil {
 		return "", "", ""
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
+	if err != nil {
 		return "", "", ""
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", ""
+	}
 
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
 	if err != nil {
@@ -181,11 +233,18 @@ func (c *Catalog) AddFromYandexURL(urlOrAppID, userTitle string) (Game, error) {
 	if urlOrAppID == "" {
 		return Game{}, errors.New("ссылка или ID игры не может быть пустым")
 	}
+	if len(urlOrAppID) > 512 {
+		return Game{}, errors.New("слишком длинная ссылка")
+	}
 
 	appSlug := urlOrAppID
+	isURL := strings.HasPrefix(urlOrAppID, "http://") || strings.HasPrefix(urlOrAppID, "https://")
 	if strings.Contains(urlOrAppID, "/") {
 		parts := strings.Split(strings.TrimRight(urlOrAppID, "/"), "/")
 		appSlug = parts[len(parts)-1]
+	}
+	if !isURL && !appSlugRe.MatchString(appSlug) {
+		return Game{}, errors.New("некорректный ID или ссылка на игру")
 	}
 
 	numericID := numericAppIDRe.FindString(appSlug)
@@ -196,7 +255,11 @@ func (c *Catalog) AddFromYandexURL(urlOrAppID, userTitle string) (Game, error) {
 	gameID := "yandex-" + numericID
 	launchURL := urlOrAppID
 	if !strings.HasPrefix(launchURL, "http://") && !strings.HasPrefix(launchURL, "https://") {
-		launchURL = "https://yandex.ru/games/app/" + appSlug
+		launchURL = "https://yandex.ru/games/app/" + url.PathEscape(appSlug)
+	}
+	parsed, err := url.Parse(launchURL)
+	if err != nil || !isYandexHost(parsed.Hostname()) {
+		return Game{}, errors.New("разрешены только игры с yandex.ru")
 	}
 
 	// Если игра уже в каталоге, сразу отдаём

@@ -4,6 +4,7 @@ import HomeScreen from "./screens/HomeScreen.vue";
 import RoomScreen from "./screens/RoomScreen.vue";
 import InviteNotificationModal from "./components/InviteNotificationModal.vue";
 import GThemeProvider from "./components/gravity/GThemeProvider.vue";
+import GAlert from "./components/gravity/GAlert.vue";
 import { api, ApiError } from "./api/client";
 import type { Snapshot } from "./api/types";
 import { useAuth } from "./composables/useAuth";
@@ -40,7 +41,7 @@ function readAuthError(): string | null {
   return "Не удалось войти через Яндекс ID. Попробуйте ещё раз.";
 }
 
-const activeInvite = ref<{ fromName: string; roomCode: string } | null>(null);
+const activeInvite = ref<{ id: string; fromName: string; roomCode: string } | null>(null);
 let userEventSource: EventSource | null = null;
 
 function remember(name: string, code: string) {
@@ -137,6 +138,7 @@ function setupUserEvents() {
       const data = JSON.parse((event as MessageEvent<string>).data);
       if (data && data.roomCode) {
         activeInvite.value = {
+          id: data.inviteId ?? "",
           fromName: data.fromName || "Друг",
           roomCode: data.roomCode,
         };
@@ -152,6 +154,7 @@ function setupUserEvents() {
       const first = res.invites[0];
       if (first) {
         activeInvite.value = {
+          id: first.inviteId,
           fromName: first.fromName || "Друг",
           roomCode: first.roomCode,
         };
@@ -165,9 +168,21 @@ watch(currentUser, () => {
 });
 
 function handleAcceptInvite(targetRoomCode: string) {
+  const invite = activeInvite.value;
   activeInvite.value = null;
+  if (invite?.id) {
+    void api.dismissInvite(invite.id).catch(() => {});
+  }
   const nameToUse = currentUser.value?.displayName || playerName.value || "Игрок";
   void joinRoom(targetRoomCode, nameToUse);
+}
+
+function handleRejectInvite() {
+  const invite = activeInvite.value;
+  activeInvite.value = null;
+  if (invite?.id) {
+    void api.dismissInvite(invite.id).catch(() => {});
+  }
 }
 
 function onPopState() {
@@ -219,8 +234,12 @@ onBeforeUnmount(() => {
         :from-name="activeInvite.fromName"
         :room-code="activeInvite.roomCode"
         @accept="handleAcceptInvite"
-        @reject="activeInvite = null"
+        @reject="handleRejectInvite"
       />
+
+      <div v-if="error && snapshot" class="app-toast" role="alert">
+        <GAlert theme="danger" view="filled" corners="rounded" :message="error" />
+      </div>
     </div>
   </GThemeProvider>
 </template>
@@ -229,5 +248,14 @@ onBeforeUnmount(() => {
 .app-root {
   width: 100%;
   min-height: 100dvh;
+}
+
+.app-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  max-width: min(520px, calc(100vw - 32px));
 }
 </style>

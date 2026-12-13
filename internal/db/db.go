@@ -109,8 +109,55 @@ func (s *Store) init() error {
 		seconds INTEGER NOT NULL,
 		PRIMARY KEY(pid, game_id)
 	);
+
+	CREATE TABLE IF NOT EXISTS catalog_snapshot (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		payload TEXT NOT NULL,
+		updated_at DATETIME NOT NULL
+	);
 	`
 	_, err := s.db.Exec(schema)
+	if err != nil {
+		return err
+	}
+	// Миграции для БД, созданных до появления этих полей.
+	if err := s.ensureColumn("users", "avatar_url", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn("sessions", "expires_at", "DATETIME"); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(roomStateSchema)
+	return err
+}
+
+func (s *Store) ensureColumn(table, column, ddl string) error {
+	rows, err := s.db.Query(`PRAGMA table_info(` + table + `)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var (
+			cid        int
+			name       string
+			ctype      string
+			notNull    int
+			defaultV   any
+			primaryKey int
+		)
+		if err := rows.Scan(&cid, &name, &ctype, &notNull, &defaultV, &primaryKey); err != nil {
+			return err
+		}
+		if name == column {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + ddl)
 	return err
 }
 
@@ -150,12 +197,13 @@ func (s *Store) ListPersistentRooms() ([]RoomRecord, error) {
 	for rows.Next() {
 		var r RoomRecord
 		var isP int
-		if err := rows.Scan(&r.Code, &r.HostPID, &r.Name, &r.GameID, &isP, &r.CreatedAt, &r.LastActivity); err == nil {
-			r.IsPersistent = isP == 1
-			out = append(out, r)
+		if err := rows.Scan(&r.Code, &r.HostPID, &r.Name, &r.GameID, &isP, &r.CreatedAt, &r.LastActivity); err != nil {
+			return nil, err
 		}
+		r.IsPersistent = isP == 1
+		out = append(out, r)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) DeleteRoom(code string) error {
@@ -189,11 +237,12 @@ func (s *Store) GetUserGameTimes(pid string) (map[string]int64, error) {
 	for rows.Next() {
 		var gID string
 		var secs int64
-		if err := rows.Scan(&gID, &secs); err == nil {
-			out[gID] = secs
+		if err := rows.Scan(&gID, &secs); err != nil {
+			return nil, err
 		}
+		out[gID] = secs
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) SaveUser(u *User) error {
@@ -234,19 +283,12 @@ func (s *Store) ListUsers() ([]*User, error) {
 	var out []*User
 	for rows.Next() {
 		var u User
-		if err := rows.Scan(&u.ID, &u.Username, &u.Password, &u.Name, &u.CreatedAt); err == nil {
-			out = append(out, &u)
+		if err := rows.Scan(&u.ID, &u.Username, &u.Password, &u.Name, &u.CreatedAt); err != nil {
+			return nil, err
 		}
+		out = append(out, &u)
 	}
-	return out, nil
-}
-
-func (s *Store) SaveSession(token, userID string) error {
-	_, err := s.db.Exec(
-		`INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)`,
-		token, userID, time.Now(),
-	)
-	return err
+	return out, rows.Err()
 }
 
 func (s *Store) GetUserByToken(token string) (*User, error) {
@@ -286,14 +328,39 @@ func (s *Store) GetPendingInvites(toUsername string) ([]*Invite, error) {
 	var out []*Invite
 	for rows.Next() {
 		var inv Invite
-		if err := rows.Scan(&inv.ID, &inv.RoomCode, &inv.FromPID, &inv.FromName, &inv.ToUsername, &inv.Status, &inv.CreatedAt); err == nil {
-			out = append(out, &inv)
+		if err := rows.Scan(&inv.ID, &inv.RoomCode, &inv.FromPID, &inv.FromName, &inv.ToUsername, &inv.Status, &inv.CreatedAt); err != nil {
+			return nil, err
 		}
+		out = append(out, &inv)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 func (s *Store) DismissInvite(inviteID string) error {
 	_, err := s.db.Exec(`UPDATE invites SET status = 'dismissed' WHERE id = ?`, inviteID)
+	return err
+}
+
+// DismissInviteForUser закрывает инвайт только его получателю.
+func (s *Store) DismissInviteForUser(inviteID, username string) (bool, error) {
+	res, err := s.db.Exec(
+		`UPDATE invites SET status = 'dismissed' WHERE id = ? AND to_username = ? AND status = 'pending'`,
+		inviteID, strings.ToLower(strings.TrimSpace(username)),
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// AcceptInvitesForRoom помечает инвайты принятыми после успешного join:
+// даже если клиент не отправил dismiss, модалка не вернётся после F5.
+func (s *Store) AcceptInvitesForRoom(username, roomCode string) error {
+	_, err := s.db.Exec(
+		`UPDATE invites SET status = 'accepted'
+		 WHERE to_username = ? AND room_code = ? AND status = 'pending'`,
+		strings.ToLower(strings.TrimSpace(username)), strings.ToUpper(strings.TrimSpace(roomCode)),
+	)
 	return err
 }

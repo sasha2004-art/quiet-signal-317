@@ -21,7 +21,10 @@ type Config struct {
 	RateLimitRPS   int
 	// DBPath — путь к файлу SQLite; пустая строка означает значение по умолчанию.
 	DBPath string
-	Auth   *auth.Service
+	// Store — уже открытая БД (её создаёт main, чтобы успеть восстановить
+	// комнаты и каталог до старта HTTP). Если nil, роутер откроет БД сам.
+	Store *db.Store
+	Auth  *auth.Service
 }
 
 type API struct {

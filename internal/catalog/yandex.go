@@ -26,16 +26,22 @@ const (
 
 // YandexConfig настраивает источник каталога Яндекс Игр.
 type YandexConfig struct {
-	BaseURL    string
-	UserAgent  string
-	TagID      int
-	Lang       string
-	MaxGames   int
-	PageSize   int
-	MaxPages   int
-	Delay      time.Duration
-	Timeout    time.Duration
+	BaseURL   string
+	UserAgent string
+	// TagID — один тег; TagIDs — несколько (мультиплеер, кооперативные, для компании).
+	// Если задан TagIDs, TagID игнорируется.
+	TagID    int
+	TagIDs   []int
+	Lang     string
+	MaxGames int
+	PageSize int
+	MaxPages int
+	Delay    time.Duration
+	Timeout  time.Duration
+	// OnlyOnline требует тег «онлайн» (196) дополнительно к сессионному.
 	OnlyOnline bool
+	// MinRatingCount отсекает игры без оценок и случайный мусор.
+	MinRatingCount int
 }
 
 // YandexSource читает ленту тега «мультиплеер» из внутреннего JSON API
@@ -43,6 +49,7 @@ type YandexConfig struct {
 // иметь встроенный fallback (Catalog.New + games.json).
 type YandexSource struct {
 	cfg    YandexConfig
+	tags   []int
 	client *http.Client
 }
 
@@ -52,9 +59,6 @@ func NewYandexSource(cfg YandexConfig) *YandexSource {
 	}
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = defaultYandexUA
-	}
-	if cfg.TagID == 0 {
-		cfg.TagID = yandexMultiplayerTag
 	}
 	if cfg.Lang == "" {
 		cfg.Lang = "ru"
@@ -79,21 +83,44 @@ func NewYandexSource(cfg YandexConfig) *YandexSource {
 	}
 	return &YandexSource{
 		cfg:    cfg,
+		tags:   normalizeTags(cfg.TagIDs, cfg.TagID),
 		client: &http.Client{Timeout: cfg.Timeout},
 	}
 }
 
+func normalizeTags(tags []int, fallback int) []int {
+	seen := make(map[int]struct{}, len(tags)+1)
+	out := make([]int, 0, len(tags)+1)
+	for _, tag := range tags {
+		if tag <= 0 {
+			continue
+		}
+		if _, ok := seen[tag]; ok {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+	}
+	if len(out) == 0 {
+		if fallback <= 0 {
+			fallback = yandexMultiplayerTag
+		}
+		out = append(out, fallback)
+	}
+	return out
+}
+
 func (s *YandexSource) Name() string { return "yandex" }
 
-// Games собирает уникальные игры тега, оставляет MaxGames самых популярных
-// по ratingCount и подтягивает описания/категории одним batch-запросом.
+// Games собирает уникальные игры сессионных тегов, оставляет MaxGames самых
+// популярных по ratingCount и подтягивает описания/категории одним batch-запросом.
 func (s *YandexSource) Games(ctx context.Context) ([]Game, error) {
 	raw, err := s.fetchFeed(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("yandex catalog: no games for tag %d", s.cfg.TagID)
+		return nil, fmt.Errorf("yandex catalog: no games for tags %v", s.tags)
 	}
 
 	sort.SliceStable(raw, func(i, j int) bool {
@@ -102,6 +129,18 @@ func (s *YandexSource) Games(ctx context.Context) ([]Game, error) {
 		}
 		return raw[i].RatingCount > raw[j].RatingCount
 	})
+	if s.cfg.MinRatingCount > 0 {
+		filtered := raw[:0]
+		for _, game := range raw {
+			if game.RatingCount >= s.cfg.MinRatingCount {
+				filtered = append(filtered, game)
+			}
+		}
+		raw = filtered
+	}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("yandex catalog: no games pass filters")
+	}
 	if len(raw) > s.cfg.MaxGames {
 		raw = raw[:s.cfg.MaxGames]
 	}
@@ -157,8 +196,44 @@ type yandexDetail struct {
 	CategoriesNames []string `json:"categoriesNames"`
 }
 
+// fetchFeed обходит все сессионные теги. Падение одного тега не ломает
+// остальные: fallback-снимок подставится только если не ответил ни один.
 func (s *YandexSource) fetchFeed(ctx context.Context) ([]yandexGame, error) {
 	var all []yandexGame
+	seen := make(map[int]struct{})
+	var firstErr error
+	okTags := 0
+
+	for _, tag := range s.tags {
+		games, err := s.fetchTag(ctx, tag)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		okTags++
+		for _, game := range games {
+			if _, exists := seen[game.AppID]; exists {
+				continue
+			}
+			seen[game.AppID] = struct{}{}
+			all = append(all, game)
+		}
+	}
+	if okTags == 0 {
+		if firstErr == nil {
+			firstErr = fmt.Errorf("yandex catalog: no tags configured")
+		}
+		return nil, firstErr
+	}
+	return all, nil
+}
+
+// fetchTag читает страницы одного тега. Оставляет только игры, у которых
+// этот тег есть в tagIDs: лента может подмешивать промо из других подборок.
+func (s *YandexSource) fetchTag(ctx context.Context, tag int) ([]yandexGame, error) {
+	var out []yandexGame
 	seen := make(map[int]struct{})
 	pageID := ""
 
@@ -168,7 +243,7 @@ func (s *YandexSource) fetchFeed(ctx context.Context) ([]yandexGame, error) {
 				return nil, err
 			}
 		}
-		body, err := s.get(ctx, s.feedURL(pageID))
+		body, err := s.get(ctx, s.feedURL(tag, pageID))
 		if err != nil {
 			return nil, err
 		}
@@ -181,7 +256,7 @@ func (s *YandexSource) fetchFeed(ctx context.Context) ([]yandexGame, error) {
 			return nil, fmt.Errorf("yandex feed: extract: %w", err)
 		}
 		for _, game := range games {
-			if game.AppID == 0 {
+			if game.AppID == 0 || !hasInt(game.TagIDs, tag) {
 				continue
 			}
 			if s.cfg.OnlyOnline && !hasInt(game.TagIDs, yandexOnlineTag) {
@@ -191,20 +266,20 @@ func (s *YandexSource) fetchFeed(ctx context.Context) ([]yandexGame, error) {
 				continue
 			}
 			seen[game.AppID] = struct{}{}
-			all = append(all, game)
+			out = append(out, game)
 		}
 		if !resp.PageInfo.HasNextPage || resp.PageInfo.NextPageID == "" || resp.PageInfo.NextPageID == pageID {
 			break
 		}
 		pageID = resp.PageInfo.NextPageID
 	}
-	return all, nil
+	return out, nil
 }
 
-func (s *YandexSource) feedURL(pageID string) string {
+func (s *YandexSource) feedURL(tag int, pageID string) string {
 	q := url.Values{}
 	q.Set("lang", s.cfg.Lang)
-	q.Set("tag_id", strconv.Itoa(s.cfg.TagID))
+	q.Set("tag_id", strconv.Itoa(tag))
 	q.Set("games_count", strconv.Itoa(s.cfg.PageSize))
 	if pageID != "" {
 		q.Set("page_id", pageID)

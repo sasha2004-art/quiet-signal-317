@@ -149,7 +149,8 @@ PR не мержится, если хотя бы один шаг красный.
 - Саша уходит в 00:00 — оставляет `handoff-night`: сделано / не сделано / где смотреть.
 - Ночью (00:00–08:00) запрещены: смена контракта, рефакторинг чужой зоны, мерж без CI.
 - **11:30 — freeze.** После — только README/тег, никакого кода.
-- **Деплой = рестарт = потеря комнат.** Не деплоить во время демо.
+- **Деплой = рестарт:** комнаты, чат и входы восстанавливаются из SQLite (`room_states`, `sessions`),
+  SSE переподключается, `ready` сбрасывается. Всё равно не деплоить во время демо.
 
 ## 8. Текущее состояние
 
@@ -161,13 +162,15 @@ PR не мержится, если хотя бы один шаг красный.
 - **Branch protection:** PR-only, checks `backend` + `frontend`, force-push/удаление запрещены,
   approvals `0` (Sasha мержит сам).
 - **Сделано:** core loop, host-only правила, ready/lost, launch, host transfer, replay/reconnect,
-  F5/offline, идемпотентность, журнал, e2e (4), `scripts/verify.sh`, demo.
+  F5/offline, идемпотентность, журнал, e2e (4), `scripts/verify.sh`, demo, чат, инвайты,
+  постоянные комнаты, SQLite-персистентность комнат/сессий/каталога.
 - **Известные долги:** fallback-видео; e2e room_full/404 и host disconnect; T5.5/T5.6;
   `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` без membership; `leave` без
   идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
 - **v0.6 (ветка `research/yandex-games-api`):** Яндекс ID OAuth (вход, `you.account`,
-  `participants[].avatarUrl`), каталог только мультиплеерных игр Яндекс Игр (тег 177) с
-  fallback-snapshot, UI-кнопка входа и фото-аватары. Нужен ревью Максима по `internal/httpapi`.
-- **Вне MVP:** persistence, 3+ UI, чат, mobile, admin mode.
+  `participants[].avatarUrl`), живой парсинг сессионных игр Яндекс Игр (теги 177/957)
+  с fallback-snapshot и кэшем в SQLite, UI-кнопка входа и фото-аватары.
+  Нужен ревью Максима по `internal/httpapi`.
+- **Вне MVP:** 3+ UI, mobile, admin mode.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

@@ -116,7 +116,7 @@ test("уход хоста передаёт роль гостю", async ({ browse
   }
 });
 
-test("offline → online восстанавливает SSE", async ({ browser }) => {
+test("оффлайн → онлайн восстанавливает SSE", async ({ browser }) => {
   const host = await newPage(browser);
   const guest = await newPage(browser);
   try {
@@ -134,6 +134,65 @@ test("offline → online восстанавливает SSE", async ({ browser }
       timeout: 15_000,
     });
     await expect(guest.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("оверлей гостя не закрывается сам, пауза его не размонтирует", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await host.page.getByTestId("ready-btn").click();
+    await guest.page.getByTestId("ready-btn").click();
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+
+    const popupPromise = host.page.waitForEvent("popup", { timeout: 5000 }).catch(() => null);
+    await host.page.getByTestId("launch-btn").click();
+    const popup = await popupPromise;
+    await popup?.close();
+
+    // Баг, который ловим: game_time_updated с inGame=false закрывал оверлей гостя.
+    await expect(guest.page.getByTestId("game-overlay")).toBeVisible({ timeout: 10_000 });
+    await guest.page.waitForTimeout(6000);
+    await expect(guest.page.getByTestId("game-overlay")).toBeVisible();
+
+    await guest.page.getByTestId("game-overlay").getByRole("button", { name: /Пауза/ }).click();
+    await expect(
+      guest.page.getByTestId("game-overlay").getByRole("button", { name: /Продолжить/ })
+    ).toBeVisible();
+    await expect(guest.page.getByTestId("game-overlay")).toBeVisible();
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("F5 хоста не передаёт роль в grace-периоде", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.getByTestId("host-badge")).toHaveCount(1);
+
+    await host.page.reload();
+    await expect(host.page.getByTestId("room-code")).toContainText(code);
+    await expect(host.page.getByTestId("host-badge")).toHaveCount(1);
+    // Со стороны гостя хостом остаётся Аня, а не Боря.
+    const guestCard = guest.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    await expect(guestCard.getByTestId("host-badge")).toHaveCount(0);
+    const hostCard = guest.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Аня" });
+    await expect(hostCard.getByTestId("host-badge")).toHaveCount(1);
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
   } finally {
     await host.context.close();
     await guest.context.close();

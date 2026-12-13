@@ -45,6 +45,8 @@ func (a *API) writeRoomError(w http.ResponseWriter, r *http.Request, rm *room.Ro
 		status, code, message = http.StatusBadRequest, "bad_request", "commandId обязателен"
 	case errors.Is(err, room.ErrNoGame):
 		status, code, message = http.StatusConflict, "no_game", "Игра ещё не выбрана"
+	case errors.Is(err, room.ErrTooManyRooms):
+		status, code, message = http.StatusConflict, "too_many_rooms", "Слишком много постоянных комнат"
 	default:
 		slog.Error("api.internal", "path", r.URL.Path, "err", err)
 	}

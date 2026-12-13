@@ -1,6 +1,9 @@
 package room
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 const streamBuffer = 64
 
@@ -13,6 +16,12 @@ func (r *Room) Subscribe(pid string, after int64) (State, []Event, bool, <-chan 
 	p := r.byPID[pid]
 	if p == nil {
 		return State{}, nil, false, nil, nil, ErrNotMember
+	}
+
+	// Переподключение в пределах grace: отменяем отложенный lost.
+	if t, ok := r.lostTimers[pid]; ok {
+		t.Stop()
+		delete(r.lostTimers, pid)
 	}
 
 	events, reset := r.replayLocked(after)
@@ -30,9 +39,13 @@ func (r *Room) Subscribe(pid string, after int64) (State, []Event, bool, <-chan 
 			"status": StatusConnected,
 		}, true)
 	}
+	if r.hostPID == "" {
+		r.transferHostLocked()
+	}
 	r.lastActivity = r.now()
 
 	state := r.snapshotLocked()
+	r.persistLocked()
 
 	var once sync.Once
 	cancel := func() {
@@ -68,6 +81,39 @@ func (r *Room) detach(pid string, ch chan Event) {
 		return
 	}
 
+	r.scheduleLostLocked(pid)
+}
+
+// scheduleLostLocked откладывает lost на grace-период: F5 и краткий
+// обрыв сети не должны снимать ready и передавать роль хоста.
+func (r *Room) scheduleLostLocked(pid string) {
+	p := r.byPID[pid]
+	if p == nil || p.Status != StatusConnected {
+		return
+	}
+	if r.lostGrace <= 0 {
+		r.markLostLocked(pid)
+		return
+	}
+	if r.lostTimers == nil {
+		r.lostTimers = make(map[string]*time.Timer)
+	}
+	if t, ok := r.lostTimers[pid]; ok {
+		t.Stop()
+	}
+	r.lostTimers[pid] = time.AfterFunc(r.lostGrace, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.lostTimers, pid)
+		r.markLostLocked(pid)
+	})
+}
+
+// markLostLocked фиксирует потерю связи. Вызывать только под r.mu.
+func (r *Room) markLostLocked(pid string) {
+	if len(r.subs[pid]) > 0 {
+		return
+	}
 	p := r.byPID[pid]
 	if p == nil || p.Status != StatusConnected {
 		return
@@ -82,6 +128,7 @@ func (r *Room) detach(pid string, ch chan Event) {
 	if r.hostPID == pid {
 		r.transferHostLocked()
 	}
+	r.persistLocked()
 }
 
 // Streams возвращает число открытых SSE-потоков.

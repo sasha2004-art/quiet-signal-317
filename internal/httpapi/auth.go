@@ -218,6 +218,10 @@ func (a *API) listUsersHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"users": []userDTO{}})
 		return
 	}
+	if _, ok := a.account(r); !ok {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Войдите через Яндекс ID", nil, nil)
+		return
+	}
 	roomCode := r.URL.Query().Get("roomCode")
 	dtos := make([]userDTO, 0)
 	for _, account := range a.auth.Accounts() {
@@ -250,5 +254,35 @@ func (a *API) getPendingInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"invites": []any{}})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"invites": invites})
+	out := make([]inviteDTO, 0, len(invites))
+	for _, inv := range invites {
+		out = append(out, inviteDTO{
+			InviteID:   inv.ID,
+			RoomCode:   inv.RoomCode,
+			FromPID:    inv.FromPID,
+			FromName:   inv.FromName,
+			ToUsername: inv.ToUsername,
+			CreatedAt:  inv.CreatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invites": out})
+}
+
+func (a *API) dismissInviteHandler(w http.ResponseWriter, r *http.Request) {
+	account, ok := a.account(r)
+	if !ok || a.store == nil {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Не авторизован", nil, nil)
+		return
+	}
+	dismissed, err := a.store.DismissInviteForUser(r.PathValue("id"), account.Login)
+	if err != nil {
+		slog.Error("invite.dismiss", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "internal", "internal server error", nil, nil)
+		return
+	}
+	if !dismissed {
+		writeAPIError(w, http.StatusNotFound, "not_found", "Приглашение не найдено", nil, nil)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
