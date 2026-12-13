@@ -45,6 +45,7 @@ type Catalog struct {
 	mu         sync.RWMutex
 	games      []Game
 	byID       map[string]Game
+	seedGames  []Game
 	source     Source
 	sourceName string
 
@@ -74,6 +75,7 @@ func newCatalog(games []Game) (*Catalog, error) {
 	return &Catalog{
 		games:      games,
 		byID:       byID,
+		seedGames:  append([]Game(nil), games...),
 		sourceName: "static",
 	}, nil
 }
@@ -368,7 +370,25 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 	for id, game := range byID {
 		known[id] = game
 	}
-	c.games = games
+	// Витрина = live-топ + встроенный seed. Так спарсенные игры и старый
+	// каталог не исчезают, когда live-лента меняет состав.
+	combined := make([]Game, 0, len(games)+len(c.seedGames))
+	seen := make(map[string]struct{}, len(games)+len(c.seedGames))
+	for _, game := range games {
+		if _, ok := seen[game.ID]; ok {
+			continue
+		}
+		seen[game.ID] = struct{}{}
+		combined = append(combined, game)
+	}
+	for _, game := range c.seedGames {
+		if _, ok := seen[game.ID]; ok {
+			continue
+		}
+		seen[game.ID] = struct{}{}
+		combined = append(combined, game)
+	}
+	c.games = combined
 	c.byID = known
 	c.lastRefresh = time.Now()
 	c.lastErr = nil
