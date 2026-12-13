@@ -25,6 +25,10 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 	mux.HandleFunc("POST /api/rooms/{code}/leave", api.leaveRoom)
 	mux.HandleFunc("GET /api/catalog", api.catalogHandler)
 	mux.HandleFunc("GET /api/healthz", api.health)
+	mux.HandleFunc("GET /api/auth/yandex", api.authStart)
+	mux.HandleFunc("GET /api/auth/yandex/callback", api.authCallback)
+	mux.HandleFunc("GET /api/me", api.me)
+	mux.HandleFunc("POST /api/auth/logout", api.logout)
 
 	mux.HandleFunc("/api/", handleAPINotFound)
 	mux.Handle("/", spaHandler())

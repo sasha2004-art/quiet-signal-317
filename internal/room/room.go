@@ -19,11 +19,12 @@ type Launch struct {
 }
 
 type Participant struct {
-	PID      string    `json:"pid"`
-	Name     string    `json:"name"`
-	Ready    bool      `json:"ready"`
-	Status   Status    `json:"status"`
-	JoinedAt time.Time `json:"joinedAt"`
+	PID       string    `json:"pid"`
+	Name      string    `json:"name"`
+	AvatarURL string    `json:"avatarUrl,omitempty"`
+	Ready     bool      `json:"ready"`
+	Status    Status    `json:"status"`
+	JoinedAt  time.Time `json:"joinedAt"`
 
 	lastSeen time.Time
 	commands *commandLRU
@@ -62,6 +63,10 @@ type Room struct {
 }
 
 func newRoom(code, hostPID, hostName string, maxParticipants int, now func() time.Time) *Room {
+	return newRoomWithAvatar(code, hostPID, hostName, "", maxParticipants, now)
+}
+
+func newRoomWithAvatar(code, hostPID, hostName, hostAvatarURL string, maxParticipants int, now func() time.Time) *Room {
 	ts := now()
 	r := &Room{
 		code:            code,
@@ -75,12 +80,13 @@ func newRoom(code, hostPID, hostName string, maxParticipants int, now func() tim
 		now:             now,
 	}
 	p := &Participant{
-		PID:      hostPID,
-		Name:     hostName,
-		Status:   StatusConnected,
-		JoinedAt: ts,
-		lastSeen: ts,
-		commands: newCommandLRU(commandCacheSize),
+		PID:       hostPID,
+		Name:      hostName,
+		AvatarURL: hostAvatarURL,
+		Status:    StatusConnected,
+		JoinedAt:  ts,
+		lastSeen:  ts,
+		commands:  newCommandLRU(commandCacheSize),
 	}
 	r.participants = []*Participant{p}
 	r.byPID[hostPID] = p
@@ -131,6 +137,10 @@ func (r *Room) snapshotLocked() State {
 }
 
 func (r *Room) Join(pid, rawName string) (State, error) {
+	return r.JoinWithAvatar(pid, rawName, "")
+}
+
+func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 	name, err := SanitizeName(rawName)
 	if err != nil {
 		return State{}, err
@@ -141,8 +151,16 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 	r.lastActivity = r.now()
 
 	if p := r.byPID[pid]; p != nil {
+		changed := false
 		if p.Name != name {
 			p.Name = name
+			changed = true
+		}
+		if p.AvatarURL != avatarURL {
+			p.AvatarURL = avatarURL
+			changed = true
+		}
+		if changed {
 			r.version++
 			r.appendEventLocked(EventParticipantJoined, pid, map[string]any{"participant": *p}, true)
 		}
@@ -155,12 +173,13 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 
 	now := r.now()
 	p := &Participant{
-		PID:      pid,
-		Name:     name,
-		Status:   StatusConnected,
-		JoinedAt: now,
-		lastSeen: now,
-		commands: newCommandLRU(commandCacheSize),
+		PID:       pid,
+		Name:      name,
+		AvatarURL: avatarURL,
+		Status:    StatusConnected,
+		JoinedAt:  now,
+		lastSeen:  now,
+		commands:  newCommandLRU(commandCacheSize),
 	}
 	r.participants = append(r.participants, p)
 	r.byPID[pid] = p

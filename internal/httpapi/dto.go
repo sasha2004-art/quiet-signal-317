@@ -5,8 +5,14 @@ import (
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
+type accountDTO struct {
+	DisplayName string `json:"displayName"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
 type meDTO struct {
-	PID string `json:"pid"`
+	PID     string      `json:"pid"`
+	Account *accountDTO `json:"account,omitempty"`
 }
 
 type snapshotDTO struct {

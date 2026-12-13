@@ -54,7 +54,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if reset {
 		payload := snapshotEventDTO{
 			Room:  state,
-			You:   meDTO{PID: pid},
+			You:   a.meFor(r, pid),
 			Games: a.catalog.Games(),
 			Seq:   state.Seq,
 			Reset: true,

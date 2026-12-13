@@ -31,6 +31,10 @@ func NewManager(ttl time.Duration, maxParticipants int) *Manager {
 const maxParticipantsDefault = 8
 
 func (m *Manager) Create(hostPID, name string) (*Room, error) {
+	return m.CreateWithAvatar(hostPID, name, "")
+}
+
+func (m *Manager) CreateWithAvatar(hostPID, name, avatarURL string) (*Room, error) {
 	clean, err := SanitizeName(name)
 	if err != nil {
 		return nil, err
@@ -47,7 +51,7 @@ func (m *Manager) Create(hostPID, name string) (*Room, error) {
 		if _, exists := m.rooms[code]; exists {
 			continue
 		}
-		r := newRoom(code, hostPID, clean, m.maxParticipants, m.now)
+		r := newRoomWithAvatar(code, hostPID, clean, avatarURL, m.maxParticipants, m.now)
 		m.rooms[code] = r
 		return r, nil
 	}

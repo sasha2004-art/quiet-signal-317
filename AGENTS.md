@@ -165,6 +165,9 @@ PR не мержится, если хотя бы один шаг красный.
 - **Известные долги:** fallback-видео; e2e room_full/404 и host disconnect; T5.5/T5.6;
   `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` без membership; `leave` без
   идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
-- **Вне MVP:** persistence, Yandex ID, 3+ UI, чат, mobile, admin mode.
+- **v0.6 (ветка `research/yandex-games-api`):** Яндекс ID OAuth (вход, `you.account`,
+  `participants[].avatarUrl`), каталог только мультиплеерных игр Яндекс Игр (тег 177) с
+  fallback-snapshot, UI-кнопка входа и фото-аватары. Нужен ревью Максима по `internal/httpapi`.
+- **Вне MVP:** persistence, 3+ UI, чат, mobile, admin mode.
 
 Если сомневаешься между «сделать красиво» и «успеть к 11:30» — выбирай второе.

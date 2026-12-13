@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 func (a *API) createRoom(w http.ResponseWriter, r *http.Request) {
@@ -23,12 +24,18 @@ func (a *API) createRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rm, err := a.mgr.Create(pid, req.Name)
+	account, loggedIn := a.account(r)
+	name := roomName(req.Name, account.Name, loggedIn)
+	avatarURL := ""
+	if loggedIn {
+		avatarURL = account.AvatarURL
+	}
+	rm, err := a.mgr.CreateWithAvatar(pid, name, avatarURL)
 	if err != nil {
 		a.writeRoomError(w, r, nil, pid, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, a.snapshot(rm.Snapshot(), pid))
+	writeJSON(w, http.StatusCreated, a.snapshot(r, rm.Snapshot(), pid))
 }
 
 func (a *API) joinRoom(w http.ResponseWriter, r *http.Request) {
@@ -54,12 +61,18 @@ func (a *API) joinRoom(w http.ResponseWriter, r *http.Request) {
 		a.writeRoomError(w, r, nil, pid, err)
 		return
 	}
-	state, err := rm.Join(pid, req.Name)
+	account, loggedIn := a.account(r)
+	name := roomName(req.Name, account.Name, loggedIn)
+	avatarURL := ""
+	if loggedIn {
+		avatarURL = account.AvatarURL
+	}
+	state, err := rm.JoinWithAvatar(pid, name, avatarURL)
 	if err != nil {
 		a.writeRoomError(w, r, rm, pid, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, a.snapshot(state, pid))
+	writeJSON(w, http.StatusOK, a.snapshot(r, state, pid))
 }
 
 func (a *API) getRoom(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +82,17 @@ func (a *API) getRoom(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pid, _ := a.readPID(r)
-	writeJSON(w, http.StatusOK, a.snapshot(rm.Snapshot(), pid))
+	writeJSON(w, http.StatusOK, a.snapshot(r, rm.Snapshot(), pid))
+}
+
+func roomName(requested, accountName string, hasAccount bool) string {
+	if strings.TrimSpace(requested) != "" {
+		return requested
+	}
+	if hasAccount && strings.TrimSpace(accountName) != "" {
+		return accountName
+	}
+	return requested
 }
 
 func (a *API) roomLog(w http.ResponseWriter, r *http.Request) {

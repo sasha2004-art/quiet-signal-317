@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
@@ -17,6 +18,7 @@ type Config struct {
 	AllowedOrigins []string
 	CookieSecure   bool
 	RateLimitRPS   int
+	Auth           *auth.Service
 }
 
 type API struct {
@@ -24,6 +26,7 @@ type API struct {
 	catalog *catalog.Catalog
 	cfg     Config
 	limiter *limiter
+	auth    *auth.Service
 }
 
 func NewAPI(mgr *room.Manager, cat *catalog.Catalog, cfg Config) *API {
@@ -35,6 +38,7 @@ func NewAPI(mgr *room.Manager, cat *catalog.Catalog, cfg Config) *API {
 		catalog: cat,
 		cfg:     cfg,
 		limiter: newLimiter(cfg.RateLimitRPS),
+		auth:    cfg.Auth,
 	}
 }
 
@@ -59,11 +63,22 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 
-func (a *API) snapshot(state room.State, pid string) snapshotDTO {
+func (a *API) snapshot(r *http.Request, state room.State, pid string) snapshotDTO {
 	return snapshotDTO{
 		Room:  state,
-		You:   meDTO{PID: pid},
+		You:   a.meFor(r, pid),
 		Games: a.catalog.Games(),
 		Seq:   state.Seq,
 	}
+}
+
+func (a *API) meFor(r *http.Request, pid string) meDTO {
+	me := meDTO{PID: pid}
+	if account, ok := a.account(r); ok {
+		me.Account = &accountDTO{
+			DisplayName: account.Name,
+			AvatarURL:   account.AvatarURL,
+		}
+	}
+	return me
 }

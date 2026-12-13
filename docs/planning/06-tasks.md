@@ -21,7 +21,12 @@
 > **Известные долги:** `ROOMS_PER_HOUR_PER_IP`/`TRUST_PROXY` не реализованы; `/log` не проверяет
 > членство; `leave` без идемпотентности; Caddy/unit/`room-deploy` ставятся вручную.
 >
-> **Не входит:** persistence, Yandex ID, 3+ UI, чат, mobile, admin mode.
+> **Не входит:** persistence, 3+ UI, чат, mobile, admin mode.
+>
+> **v0.6 (ветка `research/yandex-games-api`, 13.12.2026):** R-YG-1…R-YG-5 done —
+> Яндекс ID OAuth (`/api/auth/*`, `/api/me`, `you.account`, `participants[].avatarUrl`),
+> каталог только мультиплеерных игр Яндекс Игр (тег 177) с fallback-snapshot,
+> UI-кнопка входа и фото-аватары. R-YG-6 (полный каталог с поиском) — после хакатона.
 
 ---
 

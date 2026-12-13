@@ -51,7 +51,7 @@ func (a *API) writeRoomError(w http.ResponseWriter, r *http.Request, rm *room.Ro
 
 	var snapshot *snapshotDTO
 	if status == http.StatusConflict && (code == "stale_version" || code == "not_all_ready") && rm != nil {
-		s := a.snapshot(rm.Snapshot(), pid)
+		s := a.snapshot(r, rm.Snapshot(), pid)
 		snapshot = &s
 	}
 	writeAPIError(w, status, code, message, nil, snapshot)

@@ -102,6 +102,7 @@ erDiagram
 |---|---|---|---|---|
 | `PID` | `string` | `pid` | 32 случ. байта, base64url | выдаётся сервером, PK внутри комнаты |
 | `Name` | `string` | `name` | trim, 1..24 руны, без управляющих | не пусто |
+| `AvatarURL` | `string` | `avatarUrl` | `omitempty`, HTTPS-URL | опционально; берётся из Яндекс ID при входе |
 | `Ready` | `bool` | `ready` | — | `status == lost ⇒ ready == false` |
 | `Status` | `Status` | `status` | `connected` \| `lost` | — |
 | `JoinedAt` | `time.Time` | `joinedAt` | UTC | используется для выбора нового хоста |
@@ -196,11 +197,12 @@ type Room struct {
 }
 
 type Participant struct {
-    PID      string    `json:"pid"`
-    Name     string    `json:"name"`
-    Ready    bool      `json:"ready"`
-    Status   Status    `json:"status"`
-    JoinedAt time.Time `json:"joinedAt"`
+    PID       string    `json:"pid"`
+    Name      string    `json:"name"`
+    AvatarURL string    `json:"avatarUrl,omitempty"`
+    Ready     bool      `json:"ready"`
+    Status    Status    `json:"status"`
+    JoinedAt  time.Time `json:"joinedAt"`
 
     lastSeen time.Time    `json:"-"`
     commands *commandLRU  `json:"-"`
@@ -231,14 +233,25 @@ type Game struct {
 
 ```go
 // httpapi DTO
+type accountDTO struct {
+    DisplayName string `json:"displayName"`
+    AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+type meDTO struct {
+    PID     string      `json:"pid"`
+    Account *accountDTO `json:"account,omitempty"`
+}
 type snapshotDTO struct {
     Room  room.State      `json:"room"`
     You   meDTO           `json:"you"`
     Games []catalog.Game  `json:"games"`
     Seq   int64           `json:"seq"`
 }
-type meDTO struct{ PID string `json:"pid"` }
 ```
+
+`you.account` появляется только у вошедшего через Яндекс ID; `pid` остаётся гостевой
+идентичностью участника. `avatarUrl` у участника — снимок аватара на момент join; при
+повторном join с другим аккаунтом обновляется.
 
 **Правило синхронизации:** `web/src/api/types.ts` повторяет эти структуры 1:1. Любое изменение
 поля — одна задача, которая правит оба файла и `04-database-design.md`.
@@ -361,3 +374,25 @@ CREATE UNIQUE INDEX idx_one_host ON participants(room_code) WHERE pid = rooms.ho
 
 **Что НЕ храним осознанно:** IP, User-Agent, историю игр пользователя, email, токены внешних
 сервисов, содержимое игры. Приватность по умолчанию: только имя и выбор игры.
+
+---
+
+## 10. Аккаунты Яндекс ID (in-memory, v0.6)
+
+OAuth-токены Яндекса **не сохраняются**: `access_token` живёт только внутри callback-запроса,
+после чего превращается в серверную сессию.
+
+| Сущность | Поля | Инвариант |
+|---|---|---|
+| `Account` | `ID` (Яндекс UID), `Login`, `Name`, `AvatarURL`, `CreatedAt` | `ID` уникален; `Name` ≤ 24 рун; наружу отдаём только `Name`/`AvatarURL` |
+| `Session` | `ID`, `AccountID`, `ExpiresAt` | `ID` — 32 случ. байта base64url, cookie `sid` HttpOnly |
+| `PendingAuth` | `State`, `CodeVerifier`, `ReturnTo`, `ExpiresAt` | одноразовый, TTL 10 мин; `ReturnTo` — только относительный путь |
+
+Правила:
+
+- `pid` остаётся гостевой идентичностью участника комнаты; аккаунт — дополнительный слой.
+- `Participant.AvatarURL` — снимок аватара на момент `join`; при повторном join с тем же `pid`
+  обновляется вместе с `Name`.
+- Сессии и pending чистятся лениво при обращении и раз в 10 минут вместе с GC комнат.
+- В снапшоте `you.account` есть только `displayName` и `avatarUrl`; `login`/`yandex id`
+  не покидают сервер.

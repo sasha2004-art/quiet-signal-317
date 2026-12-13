@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
 	"github.com/sasha2004-art/quiet-signal-317/internal/httpapi"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
@@ -42,10 +43,30 @@ func main() {
 	}
 	mgr := room.NewManager(parseDuration(env("ROOM_TTL", "6h"), 6*time.Hour), envInt("MAX_PARTICIPANTS", 8))
 
+	var authSvc *auth.Service
+	if envBool("AUTH_ENABLED", false) {
+		svc, authErr := auth.NewService(auth.Config{
+			OAuth: auth.OAuthConfig{
+				ClientID:     env("YANDEX_OAUTH_CLIENT_ID", ""),
+				ClientSecret: env("YANDEX_OAUTH_CLIENT_SECRET", ""),
+				RedirectURI:  env("YANDEX_OAUTH_REDIRECT_URI", ""),
+			},
+			SessionTTL: parseDuration(env("AUTH_SESSION_TTL", "720h"), 720*time.Hour),
+			PendingTTL: parseDuration(env("AUTH_PENDING_TTL", "10m"), 10*time.Minute),
+		})
+		if authErr != nil {
+			logger.Warn("auth.disabled", "err", authErr)
+		} else {
+			authSvc = svc
+			logger.Info("auth.enabled", "redirect", env("YANDEX_OAUTH_REDIRECT_URI", ""))
+		}
+	}
+
 	cfg := httpapi.Config{
 		AllowedOrigins: splitCSV(env("ALLOWED_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080")),
 		CookieSecure:   envBool("COOKIE_SECURE", false),
 		RateLimitRPS:   envInt("RATE_LIMIT_RPS", 20),
+		Auth:           authSvc,
 	}
 
 	srv := &http.Server{
@@ -74,6 +95,9 @@ func main() {
 			case <-ticker.C:
 				if n := mgr.GC(); n > 0 {
 					logger.Info("gc.rooms", "removed", n)
+				}
+				if authSvc != nil {
+					authSvc.GC()
 				}
 			}
 		}
