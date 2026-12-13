@@ -297,6 +297,69 @@ test("гость голосует, голос виден хосту и пере�
   }
 });
 
+test("игрок без связи не блокирует запуск и возвращается в игру", async ({ browser }) => {
+  const host = await newPage(browser);
+  const quiet = await newPage(browser);
+  const player = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(quiet.page, code, "Боря");
+    await joinRoom(player.page, code, "Вера");
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(3);
+
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+
+    for (const page of [host.page, quiet.page, player.page]) {
+      await page.getByTestId("ready-btn").click();
+    }
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+
+    // Боря пропал из сети: его неготовность больше не блокирует запуск.
+    await quiet.context.setOffline(true);
+    const quietCard = host.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    await expect(quietCard).toHaveAttribute("aria-label", /Нет связи/, { timeout: 15_000 });
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+
+    const popupPromise = host.page.waitForEvent("popup", { timeout: 5000 }).catch(() => null);
+    await host.page.getByTestId("launch-btn").click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    await expect(player.page.getByTestId("game-overlay")).toBeVisible();
+
+    // Обрыв связи во время игры: оверлей и таймер замирают, затем продолжаются.
+    const playerTimer = player.page.getByTestId("overlay-timer");
+    await expect(playerTimer).toBeVisible();
+    await player.context.setOffline(true);
+    await expect(player.page.getByTestId("connection-banner")).toContainText(
+      "Соединение потеряно",
+      { timeout: 10_000 }
+    );
+    const frozen = await playerTimer.innerText();
+    await player.page.waitForTimeout(3000);
+    await expect(playerTimer).toHaveText(frozen);
+    await expect(player.page.getByTestId("game-overlay")).toBeVisible();
+
+    await player.context.setOffline(false);
+    await expect(player.page.getByTestId("game-overlay")).toBeVisible();
+    await expect(playerTimer).not.toHaveText(frozen, { timeout: 10_000 });
+
+    // Боря вернулся: его сразу закидывает в оверлей и таймер идёт.
+    await quiet.context.setOffline(false);
+    await expect(quiet.page.getByTestId("game-overlay")).toBeVisible({ timeout: 15_000 });
+    const quietTimer = quiet.page.getByTestId("overlay-timer");
+    const quietBefore = await quietTimer.innerText();
+    await expect(quietTimer).not.toHaveText(quietBefore, { timeout: 10_000 });
+  } finally {
+    await host.context.close();
+    await quiet.context.close();
+    await player.context.close();
+  }
+});
+
 test("404 комнаты показывает понятную ошибку", async ({ browser }) => {
   const host = await newPage(browser);
   try {

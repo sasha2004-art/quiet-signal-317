@@ -42,6 +42,17 @@ func (r *Room) Subscribe(pid string, after int64) (State, []Event, bool, <-chan 
 	if r.hostPID == "" {
 		r.transferHostLocked()
 	}
+	// Возврат в комнату во время активной игры сразу открывает оверлей:
+	// игрок мог быть офлайн в момент запуска или отвалиться во время игры.
+	if r.launch != nil && !p.InGame {
+		p.InGame = true
+		r.appendEventLocked(EventGameEntered, pid, map[string]any{
+			"pid":      pid,
+			"name":     p.Name,
+			"inGame":   true,
+			"gameTime": p.GameTime,
+		}, true)
+	}
 	r.lastActivity = r.now()
 
 	state := r.snapshotLocked()
