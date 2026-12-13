@@ -1,4 +1,4 @@
-import type { Game, Invite, Me, Snapshot, User } from "./types";
+import type { Game, Invite, Me, MyRoom, Snapshot, User } from "./types";
 
 export interface ApiErrorBody {
   code: string;
@@ -75,6 +75,9 @@ export const api = {
   getPendingInvites() {
     return request<{ invites: Invite[] }>("/api/invites/pending");
   },
+  myRooms() {
+    return request<{ rooms: MyRoom[] }>("/api/rooms/mine");
+  },
   dismissInvite(id: string) {
     return post<void>(`/api/invites/${encodeURIComponent(id)}/dismiss`, {});
   },
@@ -132,6 +135,9 @@ export const api = {
     return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/invite`, {
       toUsername,
     });
+  },
+  kickParticipant(code: string, pid: string) {
+    return post<void>(`/api/rooms/${encodeURIComponent(code)}/kick`, { pid });
   },
   leave(code: string) {
     return post<void>(`/api/rooms/${encodeURIComponent(code)}/leave`, { commandId: newCommandId() });

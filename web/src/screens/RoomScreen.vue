@@ -54,6 +54,7 @@ const {
   launch,
   sendChat,
   setInGame,
+  kickParticipant,
   addGame,
   leave,
 } = useRoom(props.initial);
@@ -201,6 +202,13 @@ function togglePauseGame() {
 async function handleExitGame() {
   overlayPaused.value = false;
   await setInGame(false);
+}
+
+async function handleRemoveLost(pid: string) {
+  const player = room.value.participants.find((p) => p.pid === pid);
+  if (!player) return;
+  await kickParticipant(pid);
+  showToast(`${player.name}: место освобождено`);
 }
 
 function handleInvited(user: string) {
@@ -401,6 +409,8 @@ onBeforeUnmount(() => {
                 :room-code="room.code"
                 :is-self="p.pid === you.pid"
                 :is-host="p.pid === room.hostPid"
+                :can-remove="isHost && p.status === 'lost' && p.pid !== you.pid"
+                @remove="handleRemoveLost(p.pid)"
               />
 
               <GButton

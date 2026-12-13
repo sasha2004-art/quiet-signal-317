@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -174,6 +175,109 @@ func (a *API) leaveRoom(w http.ResponseWriter, r *http.Request) {
 		a.mgr.Delete(rm.Code())
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) kickParticipant(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PID string `json:"pid"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
+		return
+	}
+	pid, ok := a.readPID(r)
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
+		return
+	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
+	rm, err := a.mgr.Get(r.PathValue("code"))
+	if err != nil {
+		a.writeRoomError(w, r, nil, pid, err)
+		return
+	}
+	if err := rm.KickLost(pid, req.PID); err != nil {
+		a.writeRoomError(w, r, rm, pid, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// myRoomsHandler отдаёт комнаты, в которых пользователь был участником.
+// Читает room_states напрямую: отдельный индекс не нужен на масштабе демо.
+func (a *API) myRoomsHandler(w http.ResponseWriter, r *http.Request) {
+	pid, ok := a.readPID(r)
+	if !ok || a.store == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"rooms": []myRoomDTO{}})
+		return
+	}
+	records, err := a.store.LoadRoomStates()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"rooms": []myRoomDTO{}})
+		return
+	}
+
+	account, loggedIn := a.account(r)
+	now := time.Now()
+	ttl := a.mgr.TTL()
+	rooms := make([]myRoomDTO, 0, 4)
+
+	for _, rec := range records {
+		state := rec.State
+		if state.Code == "" {
+			continue
+		}
+		updated := rec.UpdatedAt
+		if updated.IsZero() {
+			updated = state.CreatedAt
+		}
+		if !state.IsPersistent && now.Sub(updated) > ttl {
+			continue
+		}
+
+		member := state.HostPID == pid
+		if !member {
+			for _, p := range state.Participants {
+				if p.PID == pid || (loggedIn && p.Username != "" && strings.EqualFold(p.Username, account.Login)) {
+					member = true
+					break
+				}
+			}
+		}
+		if !member {
+			continue
+		}
+
+		maxParticipants := state.MaxParticipants
+		if maxParticipants <= 0 {
+			maxParticipants = a.mgr.MaxParticipants()
+		}
+		dto := myRoomDTO{
+			Code:            state.Code,
+			Participants:    len(state.Participants),
+			MaxParticipants: maxParticipants,
+			IsPersistent:    state.IsPersistent,
+			UpdatedAt:       updated.UTC().Format(time.RFC3339),
+		}
+		if state.GameID != nil {
+			dto.GameID = *state.GameID
+			if game, exists := a.catalog.Get(*state.GameID); exists {
+				dto.GameTitle = game.Title
+			}
+		}
+		rooms = append(rooms, dto)
+	}
+
+	sort.Slice(rooms, func(i, j int) bool {
+		return rooms[i].UpdatedAt > rooms[j].UpdatedAt
+	})
+	if len(rooms) > 5 {
+		rooms = rooms[:5]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rooms": rooms})
 }
 
 func (a *API) catalogHandler(w http.ResponseWriter, _ *http.Request) {

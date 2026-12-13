@@ -61,6 +61,10 @@
 - Постоянные комнаты никогда не удаляются сборщиком мусора `Manager.GC()`.
 - Обычные комнаты живут `ROOM_TTL` (6 ч) с последней активности; после рестарта сервера
   восстанавливаются все непросроченные комнаты из `room_states`.
+- На главной появился блок **«Ваши комнаты»**: активные/постоянные комнаты с игрой и числом
+  участников, кнопка «Вернуться» в один клик.
+- Хост может освободить место участника со статусом `lost` кнопкой «Освободить» — комната
+  не блокируется навсегда закрытой вкладкой.
 - В постоянных комнатах роль хоста зафиксирована за создателем (`originalHostPID`) и не передается гостям при его выходе.
 
 ### 💬 Чат лобби и адресные SSE-инвайты
@@ -134,6 +138,12 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 # RESULT: room_survived_restart=1 chat_survived=1 game_survived=1
 ```
 
+Записать fallback-видео (нужен `ffmpeg`, свободный :8080):
+
+```bash
+make demo-video   # → docs/demo-fallback.mp4
+```
+
 ### Тестовые данные и сброс состояния
 
 - **Каталог без сети:** `CATALOG_SOURCE=static` → 3 игры из `internal/catalog/games.json`
@@ -169,9 +179,10 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 |---|---|---|
 | Идемпотентность | `./scripts/verify.sh` | 100 дублей → `duplicates=0`, `divergence=0` |
 | Восстановление комнаты после рестарта | `./scripts/verify-persistence.sh` | `room_survived_restart=1`, `chat_survived=1` |
-| Восстановление SSE после offline | e2e «offline → online» + `recoveryMs` в UI | 1.5–2.5 с, баннер «Восстановлено за N мс» |
+| Восстановление SSE после offline | e2e «recoveryMs: 3 замера» | **4–7 мс** от возврата сети до синхронизации (3 замера); после рестарта сервера — **320 мс** |
+| Fallback-видео | `make demo-video` → `docs/demo-fallback.mp4` | 85 с, два окна рядом, offline и рестарт |
 | F5 без потери состояния | e2e «create → join → ... F5» | состояние, состав и игра совпадают |
-| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 6 e2e зелёные |
+| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 8 e2e зелёные |
 
 Внешние сервисы: `yandex.ru/games/api` (каталог, необязателен при `CATALOG_SOURCE=static`),
 `oauth.yandex.ru` (вход, необязателен при `AUTH_ENABLED=false`). Платных API нет.
@@ -193,6 +204,7 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 | `POST` | `/api/rooms` | Создание комнаты (обычной или постоянной) |
 | `POST` | `/api/rooms/{code}/join` | Вход / реконнект в комнату |
 | `GET` | `/api/rooms/{code}` | Снапшот комнаты |
+| `GET` | `/api/rooms/mine` | Активные и постоянные комнаты пользователя («Ваши комнаты») |
 | `GET` | `/api/rooms/{code}/events` | Поток событий комнаты SSE (`Last-Event-ID`) |
 | `POST` | `/api/rooms/{code}/game` | Смена активной игры (только хост) |
 | `POST` | `/api/rooms/{code}/ready` | Переключение готовности |
@@ -201,6 +213,7 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 | `POST` | `/api/rooms/{code}/in-game` | Переключение состояния оверлея игры (inGame: true/false) |
 | `POST` | `/api/rooms/{code}/game-time` | Инкремент наигранных секунд |
 | `POST` | `/api/rooms/{code}/invite` | Приглашение пользователя в комнату |
+| `POST` | `/api/rooms/{code}/kick` | Хост освобождает место участника со статусом `lost` |
 | `POST` | `/api/rooms/{code}/leave` | Выход из комнаты |
 | `GET` | `/api/catalog` | Список игр каталога |
 | `POST` | `/api/catalog/add` | Добавление игры из Яндекс Игр с автопарсингом OpenGraph |
@@ -261,4 +274,4 @@ SSE-соединения рвутся; клиенты переподключаю
 - `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` не реализованы; `/log` без проверки членства;
   `leave` без идемпотентности.
 - Caddyfile/systemd/`room-deploy` устанавливаются вручную; workflow деплоит только бинарник.
-- Нет fallback-видео и e2e на room_full/404/host-disconnect.
+- Нет e2e на room_full/404/host-disconnect.

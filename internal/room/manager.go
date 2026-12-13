@@ -171,3 +171,7 @@ func (m *Manager) RestorePersistentRoom(code, hostPID, name, gameID string) *Roo
 func (m *Manager) TTL() time.Duration {
 	return m.ttl
 }
+
+func (m *Manager) MaxParticipants() int {
+	return m.maxParticipants
+}

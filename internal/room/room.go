@@ -310,6 +310,53 @@ func (r *Room) Leave(pid string) (bool, error) {
 	return len(r.participants) == 0, nil
 }
 
+// KickLost освобождает место участника, потерявшего связь. Только хост.
+// Повторный вызов идемпотентен: если участника уже нет — успех.
+func (r *Room) KickLost(actorPID, targetPID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.byPID[actorPID] == nil {
+		return ErrNotMember
+	}
+	if r.hostPID != actorPID {
+		return ErrNotHost
+	}
+	p := r.byPID[targetPID]
+	if p == nil {
+		return nil
+	}
+	if p.Status != StatusLost {
+		return ErrParticipantConnected
+	}
+
+	for _, ch := range r.subs[targetPID] {
+		close(ch)
+	}
+	delete(r.subs, targetPID)
+	if t, ok := r.lostTimers[targetPID]; ok {
+		t.Stop()
+		delete(r.lostTimers, targetPID)
+	}
+	delete(r.byPID, targetPID)
+	for i, item := range r.participants {
+		if item.PID == targetPID {
+			r.participants = append(r.participants[:i], r.participants[i+1:]...)
+			break
+		}
+	}
+
+	r.lastActivity = r.now()
+	r.version++
+	r.appendEventLocked(EventParticipantLeft, targetPID, map[string]any{
+		"pid":    targetPID,
+		"reason": "removed_by_host",
+		"by":     actorPID,
+	}, true)
+	r.persistLocked()
+	return nil
+}
+
 func (r *Room) IsPersistent() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()

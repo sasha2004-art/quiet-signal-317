@@ -46,6 +46,8 @@ interface JoinedPayload {
 }
 interface PIDPayload {
   pid: string;
+  reason?: string;
+  by?: string;
 }
 interface StatusPayload {
   pid: string;
@@ -113,6 +115,7 @@ export function useRoom(initial: Snapshot) {
 
   let source: EventSource | null = null;
   let offlineAt: number | null = null;
+  let onlineAt: number | null = null;
   let pendingRecovery = false;
   let recoveryTimer: number | undefined;
 
@@ -171,14 +174,19 @@ export function useRoom(initial: Snapshot) {
   }
 
   function markRecovered() {
-    if (!pendingRecovery || offlineAt === null) return;
-    recoveryMs.value = Math.max(0, Math.round(performance.now() - offlineAt));
+    if (!pendingRecovery) return;
+    // Время восстановления считаем от возврата сети, а не от начала обрыва:
+    // так метрика показывает, за сколько сервер и SSE догнали состояние.
+    const startedAt = onlineAt ?? offlineAt;
+    if (startedAt === null) return;
+    recoveryMs.value = Math.max(0, Math.round(performance.now() - startedAt));
     pendingRecovery = false;
     offlineAt = null;
+    onlineAt = null;
     window.clearTimeout(recoveryTimer);
     recoveryTimer = window.setTimeout(() => {
       recoveryMs.value = null;
-    }, 3000);
+    }, 5000);
   }
 
   function applySnapshot(snapshot: Snapshot) {
@@ -218,7 +226,13 @@ export function useRoom(initial: Snapshot) {
         const left = payload as unknown as PIDPayload;
         const leftName = participantName(left.pid);
         room.value.participants = room.value.participants.filter((p) => p.pid !== left.pid);
-        pushLog(ev.type, `${leftName} вышел`, "warn");
+        pushLog(
+          ev.type,
+          left.reason === "removed_by_host"
+            ? `${leftName}: место освобождено хостом`
+            : `${leftName} вышел`,
+          "warn"
+        );
         break;
       }
       case "status_changed": {
@@ -367,11 +381,13 @@ export function useRoom(initial: Snapshot) {
 
   function onOffline() {
     if (offlineAt === null) offlineAt = performance.now();
+    onlineAt = null;
     closeSource();
     connection.value = "lost";
   }
 
   function onOnline() {
+    onlineAt = performance.now();
     connection.value = "reconnecting";
     connect(seq.value);
   }
@@ -467,6 +483,11 @@ export function useRoom(initial: Snapshot) {
     await withBusy(() => api.inviteUser(room.value.code, toUsername));
   }
 
+  async function kickParticipant(pid: string) {
+    if (!isHost.value || !pid) return;
+    await withBusy(() => api.kickParticipant(room.value.code, pid));
+  }
+
   async function addGame(urlOrAppId: string, title?: string) {
     const newG = await withBusy(() => api.addGame(urlOrAppId, title, room.value.code));
     if (newG) {
@@ -526,6 +547,7 @@ export function useRoom(initial: Snapshot) {
     sendChat,
     setInGame,
     inviteUser,
+    kickParticipant,
     addGame,
     leave,
     reconnect,
