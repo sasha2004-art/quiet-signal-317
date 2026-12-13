@@ -42,23 +42,34 @@ html,
 body,
 #app {
   width: 100%;
-  height: 100%;
-  min-height: 100vh;
+  min-height: 100%;
+}
+
+html,
+body {
+  overflow-x: clip;
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.45;
+  min-height: 100dvh;
+  background: var(--g-color-base-background);
+  color: var(--g-color-text-primary);
+  font-family: var(--g-font-family-sans);
+  font-size: var(--g-text-body-2-font-size);
+  line-height: var(--g-text-body-2-line-height);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  scrollbar-color: var(--g-color-scroll-handle) var(--g-color-scroll-track);
+}
+
+#app {
+  min-height: 100dvh;
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
@@ -71,9 +82,46 @@ button:disabled {
   cursor: not-allowed;
 }
 
-:focus-visible {
-  outline: 2px solid var(--violet);
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
   outline-offset: 2px;
+}
+
+::selection {
+  background: var(--g-color-base-selection);
+  color: var(--g-color-text-primary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Gravity Drawer writes a fixed inline width; keep it inside narrow screens. */
+.g-drawer__item {
+  max-width: 100%;
+}
+
+/*
+ * veaury wraps Vue children rendered inside React layout components in an
+ * inline element. `display: contents` makes the real child the flex/grid item,
+ * so Gravity Flex/Row/Col see the intended tree.
+ */
+[data-use-vue-component-wrap],
+[__use_react_component_wrap] {
+  display: contents !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

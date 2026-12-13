@@ -4,8 +4,6 @@ import type { Snapshot } from "../api/types";
 import { useRoom } from "../composables/useRoom";
 import { useAuth } from "../composables/useAuth";
 import { useGameTimer } from "../composables/useGameTimer";
-import { getGameTheme } from "../utils/gameThemes";
-import MetroBackground from "../components/MetroBackground.vue";
 import GameDeck from "../components/GameDeck.vue";
 import PlayerCard from "../components/PlayerCard.vue";
 import ConnectionBanner from "../components/ConnectionBanner.vue";
@@ -15,6 +13,17 @@ import InviteModal from "../components/InviteModal.vue";
 import AddGameModal from "../components/AddGameModal.vue";
 import InviteNotificationModal from "../components/InviteNotificationModal.vue";
 import GameIframeModal from "../components/GameIframeModal.vue";
+import GAlert from "../components/gravity/GAlert.vue";
+import GBox from "../components/gravity/GBox.vue";
+import GCard from "../components/gravity/GCard.vue";
+import GDivider from "../components/gravity/GDivider.vue";
+import GFlex from "../components/gravity/GFlex.vue";
+import GUser from "../components/gravity/GUser.vue";
+import GButton from "../components/gravity/GButton.vue";
+import GDrawer from "../components/gravity/GDrawer.vue";
+import GIcon from "../components/gravity/GIcon.vue";
+import GLabel from "../components/gravity/GLabel.vue";
+import GText from "../components/gravity/GText.vue";
 
 const props = defineProps<{
   initial: Snapshot;
@@ -62,7 +71,7 @@ const { formattedTime } = useGameTimer(
 );
 
 const logOpen = ref(false);
-const chatOpen = ref(true);
+const chatOpen = ref(false);
 const inviteModalOpen = ref(false);
 const addGameModalOpen = ref(false);
 const { currentUser, authEnabled, checkAuth } = useAuth();
@@ -75,6 +84,13 @@ onMounted(() => {
 const loginUrl = computed(() => {
   const returnTo = window.location.pathname + window.location.search;
   return `/api/auth/yandex?returnTo=${encodeURIComponent(returnTo)}`;
+});
+
+const accountInitials = computed(() => {
+  const displayName = currentUser.value?.displayName ?? "";
+  const parts = displayName.split(/\s+/).filter(Boolean).slice(0, 2);
+  const initials = parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
+  return initials || "Я";
 });
 
 const toast = ref<string | null>(null);
@@ -106,12 +122,18 @@ watch(
   }
 );
 
-const activeIndex = computed(() => {
-  const idx = games.value.findIndex((g) => g.id === room.value.gameId);
-  return idx >= 0 ? idx : 0;
+const gamesCountLabel = computed(() => {
+  const count = games.value.length;
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  let word = "игр";
+  if (mod10 === 1 && mod100 !== 11) {
+    word = "игра";
+  } else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    word = "игры";
+  }
+  return `В каталоге ${count} ${word}`;
 });
-
-const theme = computed(() => getGameTheme(room.value.gameId ?? games.value[0]?.id ?? "battle-arena"));
 
 const selfStatus = computed(() => {
   if (!self.value) return "нет связи";
@@ -196,13 +218,19 @@ function handleInvited(user: string) {
 }
 
 async function handleAddGame(urlOrAppId: string, title?: string) {
-  await addGame(urlOrAppId, title);
-  showToast("Игра добавлена в каталог!");
+  const added = await addGame(urlOrAppId, title);
+  if (added) {
+    showToast("Игра добавлена в каталог!");
+  }
 }
 
 async function onLeave() {
   await leave();
   emit("leave");
+}
+
+function onChatOpenChange(open: boolean) {
+  chatOpen.value = open;
 }
 
 onBeforeUnmount(() => {
@@ -211,175 +239,284 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="room-shell" :style="{ '--game-accent': theme.accent }">
-    <MetroBackground :games="games" :active-index="activeIndex" />
+  <div class="room-shell">
+    <header class="topbar">
+      <GFlex
+        alignItems="center"
+        gap="spacing-3"
+        :paddingInline="{ xs: 'spacing-4', m: 'spacing-6' }"
+        paddingBlock="spacing-2"
+        wrap="wrap"
+        style="width: 100%; max-width: var(--app-content-width); min-height: var(--app-header-height); margin-inline: auto;"
+      >
+        <GFlex alignItems="center" gap="spacing-2" style="min-width: 0;">
+          <GFlex alignItems="center" gap="spacing-1" style="flex-shrink: 0;">
+            <span class="brand-mark" aria-hidden="true">Я</span>
+            <GText variant="subheader-2">Игры</GText>
+            <GText variant="body-1" color="secondary">Комнаты</GText>
+          </GFlex>
+
+          <span class="room-code" data-testid="room-code">
+            <span class="room-prefix">ROOM #</span>{{ room.code }}
+          </span>
+
+          <span class="topbar-copy">
+            <GButton
+              view="flat"
+              size="l"
+              data-testid="invite-top"
+              @click="copyInvite"
+            >
+              <GIcon name="copy" :size="16" class="has-label" />
+              <span class="btn-label">Скопировать ссылку</span>
+            </GButton>
+          </span>
+        </GFlex>
+
+        <span class="topbar-hint" aria-live="polite">
+          <GText variant="body-1" color="secondary">{{ hint }}</GText>
+        </span>
+
+        <GFlex alignItems="center" gap="spacing-2" style="flex-shrink: 0;">
+          <GButton
+            view="flat"
+            size="l"
+            :selected="chatOpen"
+            @click="chatOpen = !chatOpen"
+          >
+            <GIcon name="comments" :size="16" class="has-label" />
+            <span class="btn-label">Чат</span>
+          </GButton>
+
+          <GButton
+            v-if="authEnabled && !currentUser"
+            view="flat"
+            size="l"
+            :href="loginUrl"
+          >
+            <GIcon name="person" :size="16" class="has-label" />
+            <span class="btn-label">Войти</span>
+          </GButton>
+
+          <span v-else-if="currentUser" class="account-user">
+            <GUser
+              :avatar="{ imgUrl: currentUser.avatarUrl, text: accountInitials }"
+              :name="currentUser.displayName"
+              size="xs"
+            />
+          </span>
+
+          <GButton view="flat" size="l" data-testid="log-btn" @click="logOpen = true">
+            <GIcon name="bars" :size="16" class="has-label" />
+            <span class="btn-label">Журнал</span>
+          </GButton>
+        </GFlex>
+      </GFlex>
+    </header>
 
     <ConnectionBanner :state="connection" :recovery-ms="recoveryMs" />
 
-    <header class="top-hud">
-      <div class="hud-left">
-        <div class="brand-chip" aria-hidden="true">
-          <span class="brand-icon">Я</span>
-          <span class="brand-label">Игры</span>
-        </div>
+    <GFlex
+      as="main"
+      direction="column"
+      gap="spacing-4"
+      :paddingInline="{ xs: 'spacing-4', m: 'spacing-6' }"
+      :paddingBlock="{ xs: 'spacing-4', m: 'spacing-6' }"
+      style="flex: 1; width: 100%; max-width: var(--app-content-width); margin-inline: auto; min-height: 0;"
+    >
+      <h1 class="sr-only">Игровая комната {{ room.code }}</h1>
 
-        <div class="metro-badge">
-          <span class="dot" />
-          <span data-testid="room-code">ROOM #{{ room.code }}</span>
-        </div>
+      <GFlex alignItems="center" justifyContent="space-between" gap="spacing-3" wrap="wrap">
+        <GFlex alignItems="baseline" gap="spacing-2" style="min-width: 0;">
+          <GText as="h2" variant="header-1">Игры</GText>
+          <GText variant="body-1" color="secondary">{{ gamesCountLabel }}</GText>
+        </GFlex>
 
-        <button type="button" class="hud-btn" data-testid="invite-top" @click="copyInvite">
-          Скопировать ссылку
-        </button>
-      </div>
+        <GButton view="outlined" size="l" @click="addGameModalOpen = true">
+          <GIcon name="plus" :size="16" class="has-label" />
+          Добавить игру
+        </GButton>
+      </GFlex>
 
-      <div class="action-hint" aria-live="polite">
-        <span class="hint-dot" :class="{ ready: allReady }" />
-        <span>{{ hint }}</span>
-      </div>
+      <GameDeck
+        :games="games"
+        :active-id="room.gameId"
+        :can-select="isHost && !busy"
+        @select="onSelect"
+      />
+    </GFlex>
 
-      <div class="hud-right">
-        <button
-          type="button"
-          class="hud-btn"
-          :class="{ 'is-active': chatOpen }"
-          aria-label="Чат лобби"
-          @click="chatOpen = !chatOpen"
-        >
-          💬 <span>Чат</span>
-        </button>
-
-        <button type="button" class="hud-btn" @click="addGameModalOpen = true">
-          + <span>Игра Яндекс</span>
-        </button>
-
-        <a v-if="authEnabled && !currentUser" class="hud-btn" :href="loginUrl">
-          👤 <span>Войти</span>
-        </a>
-        <span v-else-if="currentUser" class="hud-btn account-chip">
-          👤 <span>{{ currentUser.displayName }}</span>
-        </span>
-
-        <button
-          type="button"
-          class="hud-btn"
-          data-testid="log-btn"
-          aria-label="Журнал событий"
-          @click="logOpen = true"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="4 17 10 11 4 5" />
-            <line x1="12" y1="19" x2="20" y2="19" />
-          </svg>
-          <span>Журнал</span>
-        </button>
-      </div>
-    </header>
-
-    <aside v-if="chatOpen" class="left-chat-drawer">
-      <ChatPanel :messages="chatMessages" :current-pid="you.pid" @send="sendChat" />
-    </aside>
-
-    <GameDeck
-      :games="games"
-      :active-id="room.gameId"
-      :can-select="isHost && !busy"
-      @select="onSelect"
-    />
-
-    <div
+    <GCard
       v-if="room.launch && activeGame"
-      class="launched-banner"
+      view="outlined"
+      size="m"
       data-testid="launched-banner"
       role="status"
       aria-live="polite"
+      style="width: min(var(--app-content-width), 100%); margin: 0 auto var(--g-spacing-3); --g-card-background-color: var(--app-surface); --g-card-border-color: var(--app-border); --g-card-border-radius: var(--g-border-radius-l);"
     >
-      <span class="launched-dot" />
-      <span>Игра запущена: <strong>«{{ activeGame.title }}»</strong></span>
-      <span class="timer-badge">⏱️ {{ formattedTime() }}</span>
-      <button type="button" class="banner-btn" @click="togglePauseGame">
-        {{ isSelfInGame ? "⏸ Пауза" : "▶ Продолжить" }}
-      </button>
-      <button type="button" class="open-game-link" @click="onLaunch">
-        Открыть оверлей 🎮
-      </button>
-    </div>
+      <GFlex
+        alignItems="center"
+        wrap="wrap"
+        gap="spacing-2"
+        paddingBlock="spacing-2"
+        paddingInline="spacing-4"
+      >
+        <GLabel theme="success" size="m">Игра запущена</GLabel>
+        <GText variant="subheader-2">«{{ activeGame.title }}»</GText>
+        <GText variant="code-inline-2" color="secondary">{{ formattedTime() }}</GText>
+        <GFlex alignItems="center" gap="spacing-2" style="margin-inline-start: auto;">
+          <GButton view="outlined" size="l" @click="togglePauseGame">
+            {{ isSelfInGame ? "Пауза" : "Продолжить" }}
+          </GButton>
+          <GButton view="action" size="l" @click="onLaunch">Открыть оверлей</GButton>
+        </GFlex>
+      </GFlex>
+    </GCard>
 
-    <footer class="bottom-bar">
-      <section class="users-dock" aria-live="polite">
-        <div class="left-controls">
-          <button type="button" class="dock-btn secondary" data-testid="invite-btn" @click="copyInvite">
-            Инвайт
-          </button>
-
-          <button
-            type="button"
-            class="dock-btn secondary"
-            data-testid="invite-user-btn"
-            @click="inviteModalOpen = true"
+    <footer class="dock">
+      <GFlex
+        direction="column"
+        gap="spacing-3"
+        :paddingInline="{ xs: 'spacing-4', m: 'spacing-6' }"
+        paddingBlock="spacing-3"
+        style="width: 100%; max-width: var(--app-content-width); margin-inline: auto;"
+      >
+        <GFlex
+          :direction="{ xs: 'column', m: 'row' }"
+          alignItems="flex-start"
+          justifyContent="space-between"
+          :gap="{ xs: 'spacing-2', m: 'spacing-4' }"
+          wrap="wrap"
+        >
+          <GFlex
+            as="section"
+            direction="column"
+            gap="spacing-2"
+            aria-live="polite"
+            style="flex: 1 1 auto; min-width: 0;"
           >
-            + Игрок
-          </button>
+            <GFlex alignItems="baseline" gap="spacing-2">
+              <GText as="h2" variant="subheader-2">Участники</GText>
+              <GText variant="body-1" color="secondary">
+                {{ room.participants.length }} из 3
+              </GText>
+            </GFlex>
 
-          <button
-            type="button"
-            class="dock-btn ready-toggle"
-            data-testid="ready-btn"
-            :class="{ 'is-ready': self?.ready && self?.status === 'connected' }"
-            :disabled="busy || self?.status !== 'connected'"
-            :title="`Статус: ${selfStatus}`"
-            @click="toggleReady"
+            <GFlex alignItems="center" gap="spacing-3" wrap="wrap">
+              <PlayerCard
+                v-for="p in room.participants"
+                :key="p.pid"
+                :participant="p"
+                :room-code="room.code"
+                :is-self="p.pid === you.pid"
+                :is-host="p.pid === room.hostPid"
+              />
+
+              <GButton
+                v-for="slot in emptySlots"
+                :key="`empty-${slot}`"
+                view="outlined"
+                size="l"
+                aria-label="Пригласить игрока"
+                @click="copyInvite"
+              >
+                <GIcon name="plus" :size="16" class="has-label" />
+                Свободно
+              </GButton>
+            </GFlex>
+          </GFlex>
+
+          <GBox
+            :textAlign="{ xs: 'start', m: 'end' }"
+            :paddingBlockStart="{ xs: '0', m: 'spacing-1' }"
+            style="flex-shrink: 0;"
           >
-            <span class="ready-indicator" />
-            <span>{{ self?.ready ? "Готов" : "Готов?" }}</span>
-          </button>
-        </div>
+            <GText variant="body-1" color="secondary">{{ launchReason }}</GText>
+          </GBox>
+        </GFlex>
 
-        <div class="dock-divider" aria-hidden="true" />
+        <GDivider />
 
-        <div class="users-list">
-          <PlayerCard
-            v-for="p in room.participants"
-            :key="p.pid"
-            :participant="p"
-            :room-code="room.code"
-            :is-self="p.pid === you.pid"
-            :is-host="p.pid === room.hostPid"
-          />
-
-          <div
-            v-for="slot in emptySlots"
-            :key="`empty-${slot}`"
-            class="empty-slot"
+        <GFlex alignItems="center" gap="spacing-2" wrap="wrap">
+          <GFlex
+            alignItems="center"
+            gap="spacing-2"
+            wrap="wrap"
+            :width="{ xs: '100%', m: 'auto' }"
           >
-            <span class="empty-plus" aria-hidden="true">+</span>
-            <span class="empty-label">Свободно</span>
-          </div>
-        </div>
+            <GButton view="outlined" size="l" data-testid="invite-btn" @click="copyInvite">
+              Инвайт
+            </GButton>
 
-        <div class="dock-divider" aria-hidden="true" />
-
-        <div class="right-controls">
-          <div class="launch-zone">
-            <button
-              type="button"
-              class="launch-btn"
-              data-testid="launch-btn"
-              :disabled="!room.launch && (!canLaunch || launching)"
-              :title="launchReason"
-              @click="onLaunch"
+            <GButton
+              view="outlined"
+              size="l"
+              data-testid="invite-user-btn"
+              @click="inviteModalOpen = true"
             >
-              {{ room.launch ? (isSelfInGame ? "В игру 🎮" : "Открыть игру 🎮") : "Запустить игру" }}
-            </button>
-            <span class="launch-sub">{{ room.launch ? (isSelfInGame ? "Игра задействована" : "Нажмите для входа в игру") : launchReason }}</span>
-          </div>
+              Пригласить
+            </GButton>
 
-          <button type="button" class="leave-btn" title="Выйти из комнаты" @click="onLeave">
-            Выйти
-          </button>
-        </div>
-      </section>
+            <GButton
+              :view="self?.ready && self?.status === 'connected' ? 'outlined-success' : 'outlined'"
+              size="l"
+              data-testid="ready-btn"
+              :disabled="busy || self?.status !== 'connected'"
+              :title="`Статус: ${selfStatus}`"
+              @click="toggleReady"
+            >
+              {{ self?.ready ? "Готов" : "Готов?" }}
+            </GButton>
+          </GFlex>
+
+          <GFlex
+            alignItems="center"
+            gap="spacing-2"
+            :marginInlineStart="{ xs: '0', m: 'auto' }"
+            :width="{ xs: '100%', m: 'auto' }"
+          >
+            <GBox
+              :width="{ xs: 'auto', m: 200 }"
+              :flexGrow="{ xs: 1, m: 0 }"
+              style="min-width: 0;"
+            >
+              <GButton
+                view="action"
+                size="l"
+                width="max"
+                data-testid="launch-btn"
+                :disabled="!room.launch && (!canLaunch || launching)"
+                :loading="launching"
+                :title="launchReason"
+                @click="onLaunch"
+              >
+                {{
+                  room.launch
+                    ? isSelfInGame
+                      ? "В игру"
+                      : "Открыть игру"
+                    : "Запустить игру"
+                }}
+              </GButton>
+            </GBox>
+
+            <GButton view="flat-danger" size="l" @click="onLeave">Выйти</GButton>
+          </GFlex>
+        </GFlex>
+      </GFlex>
     </footer>
+
+    <GDrawer
+      :open="chatOpen"
+      placement="right"
+      :size="360"
+      content-overflow="auto"
+      :onOpenChange="onChatOpenChange"
+      aria-label="Чат лобби"
+    >
+      <ChatPanel :messages="chatMessages" :current-pid="you.pid" @send="sendChat" />
+    </GDrawer>
 
     <GameIframeModal
       v-if="isSelfInGame && room.launch && (autoGameUrl || activeGame?.launchUrl)"
@@ -412,8 +549,13 @@ onBeforeUnmount(() => {
       @reject="incomingInvite = null"
     />
 
-    <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
-    <div v-if="toast" class="toast" role="status">{{ toast }}</div>
+    <div v-if="error" class="room-error" role="alert">
+      <GAlert theme="danger" view="filled" corners="rounded" :message="error" />
+    </div>
+
+    <div v-if="toast" class="room-toast" role="status">
+      <GAlert theme="info" view="filled" corners="rounded" :message="toast" />
+    </div>
 
     <LogPanel :open="logOpen" :entries="log" @close="logOpen = false" />
   </div>
@@ -421,468 +563,147 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .room-shell {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  position: relative;
+  background: var(--app-surface-muted);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-block-end: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-yandex-red);
+  font-family: var(--g-font-family-sans);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.06em;
+  flex-shrink: 0;
   user-select: none;
 }
 
-.top-hud {
-  position: relative;
-  z-index: 35;
-  height: 58px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 14px;
-  padding: 0 24px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.hud-left,
-.hud-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-right: 6px;
-}
-
-.brand-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 700;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.brand-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-}
-
-.metro-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--text);
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 12px;
-  letter-spacing: 0.03em;
-}
-
-.metro-badge .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--game-accent);
-}
-
-.hud-btn {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 400;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  transition:
-    background 0.16s var(--ease-out),
-    color 0.16s var(--ease-out),
-    border-color 0.16s var(--ease-out);
-}
-
-.hud-btn:hover {
-  background: var(--surface-3);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.hud-btn.is-active {
-  background: var(--accent-soft);
-  border-color: rgba(255, 208, 13, 0.6);
-  color: var(--text);
-}
-
-.left-chat-drawer {
-  position: fixed;
-  left: 16px;
-  top: 72px;
-  bottom: 100px;
-  width: 300px;
-  z-index: 28;
-  display: flex;
-  min-height: 0;
-}
-
-.left-chat-drawer > * {
-  width: 100%;
-  height: 100%;
-}
-
-.action-hint {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
-  padding: 5px 14px;
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 12.5px;
+.room-code {
+  font-family: var(--g-font-family-monospace);
+  font-size: var(--g-text-code-inline-1-font-size);
+  line-height: var(--g-text-code-inline-1-line-height);
+  color: var(--app-text-secondary);
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--app-border);
+  border-radius: var(--g-border-radius-s);
+  padding: var(--g-spacing-1) var(--g-spacing-2);
   white-space: nowrap;
-}
-
-.hint-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.hint-dot.ready {
-  background: var(--ready);
-}
-
-.bottom-bar {
-  position: relative;
-  z-index: 25;
-  display: flex;
-  justify-content: center;
-  padding: 0 24px 20px;
-  width: 100%;
-}
-
-.users-dock {
-  width: min(1060px, 100%);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-dock);
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  box-shadow: var(--shadow-lg);
-}
-
-.left-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex-shrink: 0;
 }
 
-.dock-divider {
-  width: 1px;
-  height: 40px;
-  background: var(--border);
-  flex-shrink: 0;
+.room-prefix {
+  display: inline;
 }
 
-.dock-btn {
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 13.5px;
-  font-weight: 500;
+.account-user {
+  display: inline-block;
+  max-width: 160px;
+  min-width: 0;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.topbar-copy {
   display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  transition:
-    background 0.16s var(--ease-out),
-    border-color 0.16s var(--ease-out),
-    transform 0.12s var(--ease-out);
 }
 
-.dock-btn:hover:not(:disabled) {
-  background: var(--surface-3);
-  border-color: rgba(45, 45, 47, 0.22);
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  border-block-start: 1px solid var(--app-border);
+  background: var(--app-surface);
 }
 
-.dock-btn:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
-.dock-btn:disabled {
-  opacity: 0.5;
-}
-
-.ready-toggle .ready-indicator {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--faint);
-  transition: background 0.16s var(--ease-out);
-}
-
-.ready-toggle.is-ready {
-  background: var(--ready-bg);
-  border-color: rgba(31, 200, 82, 0.45);
-  color: var(--ready-dark);
-}
-
-.ready-toggle.is-ready .ready-indicator {
-  background: var(--ready);
-  box-shadow: 0 0 0 3px rgba(31, 200, 82, 0.18);
-}
-
-.users-list {
+.topbar-hint {
   flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: center;
   justify-content: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.empty-slot {
-  min-width: 136px;
-  height: 62px;
-  border-radius: 14px;
-  border: 1px dashed var(--border-strong);
-  background: var(--surface-2);
-  color: var(--faint);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 12px;
-}
-
-.empty-plus {
-  font-size: 15px;
-  font-weight: 400;
-}
-
-.empty-label {
-  font-size: 12.5px;
-  font-weight: 400;
-}
-
-.right-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.launch-zone {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
-}
-
-.launch-btn {
-  height: 42px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: 1px solid transparent;
-  border-radius: 10px;
-  padding: 0 18px;
-  font-size: 13.5px;
-  font-weight: 500;
-  transition:
-    background 0.16s var(--ease-out),
-    transform 0.12s var(--ease-out),
-    opacity 0.16s var(--ease-out);
-}
-
-.launch-btn:not(:disabled):hover {
-  background: var(--accent-hover);
-}
-
-.launch-btn:not(:disabled):active {
-  transform: scale(0.985);
-}
-
-.launch-btn:disabled {
-  background: var(--surface-3);
-  color: var(--faint);
-  border-color: transparent;
-}
-
-.launch-sub {
-  font-size: 11.5px;
-  font-weight: 400;
-  color: var(--faint);
-}
-
-.leave-btn {
-  height: 42px;
-  background: transparent;
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0 13px;
-  font-size: 12.5px;
-  font-weight: 400;
-  transition:
-    background 0.16s var(--ease-out),
-    color 0.16s var(--ease-out),
-    border-color 0.16s var(--ease-out);
-}
-
-.leave-btn:hover {
-  background: var(--danger-bg);
-  color: var(--danger-text);
-  border-color: var(--danger-border);
-}
-
-.launched-banner {
-  position: relative;
-  z-index: 26;
-  align-self: center;
-  margin-bottom: 10px;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid rgba(31, 200, 82, 0.45);
-  border-radius: var(--r-pill);
-  padding: 7px 10px 7px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  font-weight: 400;
-  box-shadow: var(--shadow-md);
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.timer-badge {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--violet);
-  background: var(--violet-soft);
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-}
-
-.banner-btn {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  transition: background 0.16s var(--ease-out);
-}
-
-.banner-btn:hover {
-  background: var(--surface-3);
-}
-
-.launched-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ready);
-  box-shadow: 0 0 0 3px rgba(31, 200, 82, 0.16);
-}
-
-.open-game-link {
-  background: var(--accent);
-  color: var(--accent-ink);
-  text-decoration: none;
-  border: none;
-  font-family: inherit;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  transition: background 0.16s var(--ease-out);
-}
-
-.open-game-link:hover {
-  background: var(--accent-hover);
-}
-
-.error-banner {
+.room-error,
+.room-toast {
   position: fixed;
-  left: 50%;
-  bottom: 110px;
-  transform: translateX(-50%);
-  z-index: 75;
-  background: var(--danger-bg);
-  color: var(--danger-text);
-  border: 1px solid var(--danger-border);
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 12.5px;
-  font-weight: 400;
-  box-shadow: var(--shadow-md);
-}
-
-.toast {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
   z-index: 90;
-  background: var(--text);
-  color: #ffffff;
-  border: none;
-  padding: 9px 14px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  font-weight: 400;
-  box-shadow: var(--shadow-md);
+  width: min(440px, calc(100% - var(--g-spacing-8)));
 }
 
-@media (max-width: 1024px) {
-  .users-dock {
-    flex-wrap: wrap;
-    justify-content: center;
+.room-error {
+  top: calc(var(--app-header-height) + var(--app-banner-offset));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.room-toast {
+  inset-inline-end: var(--g-spacing-4);
+  bottom: var(--g-spacing-4);
+}
+
+@media (max-width: 1100px) {
+  .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
-  .dock-divider {
-    display: none;
+
+  :global(.topbar .g-icon.has-label) {
+    margin-inline-end: 0;
   }
 }
 
 @media (max-width: 900px) {
-  .action-hint {
+  .topbar-hint {
     display: none;
   }
-  .left-chat-drawer {
-    top: auto;
-    bottom: 96px;
-    width: min(300px, calc(100vw - 24px));
-    height: min(420px, 45vh);
+
+  .dock {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .account-user :deep(.g-user__info) {
+    display: none;
+  }
+
+  .topbar-copy {
+    display: none;
+  }
+
+  .room-prefix {
+    display: none;
+  }
+
+  .room-toast {
+    inset-inline: var(--g-spacing-4);
+    width: auto;
   }
 }
 </style>

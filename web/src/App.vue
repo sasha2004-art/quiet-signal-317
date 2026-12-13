@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import HomeScreen from "./screens/HomeScreen.vue";
 import RoomScreen from "./screens/RoomScreen.vue";
 import InviteNotificationModal from "./components/InviteNotificationModal.vue";
+import GThemeProvider from "./components/gravity/GThemeProvider.vue";
 import { api, ApiError } from "./api/client";
 import type { Snapshot } from "./api/types";
 import { useAuth } from "./composables/useAuth";
@@ -198,34 +199,35 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-root">
-    <RoomScreen v-if="snapshot" :key="snapshot.room.code" :initial="snapshot" @leave="leaveRoom" />
-    <HomeScreen
-      v-else
-      :initial-name="playerName"
-      :initial-code="joinCode"
-      :loading="loading"
-      :error="error"
-      :auth-error="authError"
-      @create="createRoom"
-      @join="joinRoom"
-      @logout="logout"
-    />
+  <GThemeProvider theme="light">
+    <div class="app-root">
+      <RoomScreen v-if="snapshot" :key="snapshot.room.code" :initial="snapshot" @leave="leaveRoom" />
+      <HomeScreen
+        v-else
+        :initial-name="playerName"
+        :initial-code="joinCode"
+        :loading="loading"
+        :error="error"
+        :auth-error="authError"
+        @create="createRoom"
+        @join="joinRoom"
+        @logout="logout"
+      />
 
-    <InviteNotificationModal
-      v-if="activeInvite"
-      :from-name="activeInvite.fromName"
-      :room-code="activeInvite.roomCode"
-      @accept="handleAcceptInvite"
-      @reject="activeInvite = null"
-    />
-  </div>
+      <InviteNotificationModal
+        v-if="activeInvite"
+        :from-name="activeInvite.fromName"
+        :room-code="activeInvite.roomCode"
+        @accept="handleAcceptInvite"
+        @reject="activeInvite = null"
+      />
+    </div>
+  </GThemeProvider>
 </template>
 
 <style scoped>
 .app-root {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
+  width: 100%;
+  min-height: 100dvh;
 }
 </style>

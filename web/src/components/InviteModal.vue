@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api, ApiError } from "../api/client";
 import type { User } from "../api/types";
-
 import { useAuth } from "../composables/useAuth";
+import GAlert from "./gravity/GAlert.vue";
+import GBox from "./gravity/GBox.vue";
+import GAvatar from "./gravity/GAvatar.vue";
+import GButton from "./gravity/GButton.vue";
+import GCard from "./gravity/GCard.vue";
+import GFlex from "./gravity/GFlex.vue";
+import GLabel from "./gravity/GLabel.vue";
+import GModal from "./gravity/GModal.vue";
+import GSkeleton from "./gravity/GSkeleton.vue";
+import GText from "./gravity/GText.vue";
+import GTextInput from "./gravity/GTextInput.vue";
 
 const props = defineProps<{
   roomCode: string;
@@ -19,6 +29,12 @@ const username = ref("");
 const usersList = ref<User[]>([]);
 const error = ref<string | null>(null);
 const loading = ref(false);
+const usersLoading = ref(true);
+
+const controlProps = computed(() => ({
+  autoComplete: "off",
+  maxLength: 64,
+}));
 
 onMounted(async () => {
   try {
@@ -31,9 +47,22 @@ onMounted(async () => {
       );
     }
   } catch {
-    // Ignore error if not auth
+    // Список пользователей необязателен: можно ввести логин вручную.
+  } finally {
+    usersLoading.value = false;
   }
 });
+
+function initials(name: string): string {
+  const parts = name.split(/\s+/).filter(Boolean).slice(0, 2);
+  const value = parts.map((part) => part[0]?.toUpperCase() ?? "").join("");
+  return value || "?";
+}
+
+function onUserClick(user: User) {
+  if (user.status === "in_other_room") return;
+  void sendInvite(user.username);
+}
 
 async function sendInvite(targetUsername: string) {
   const val = targetUsername.trim();
@@ -57,234 +86,123 @@ async function sendInvite(targetUsername: string) {
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="$emit('close')">
-    <div class="metro-card">
-      <button type="button" class="close-btn" @click="$emit('close')">✖</button>
+  <GModal
+    :open="true"
+    caption="Пригласить игрока"
+    max-width="s"
+    aria-label="Пригласить игрока"
+    @close="emit('close')"
+  >
+    <GText as="p" variant="body-1" color="secondary">
+      Выберите зарегистрированного игрока или введите логин.
+    </GText>
 
-      <h3>ПРИГЛАСИТЬ ИГРОКА</h3>
-      <p class="subtitle">Выберите из зарегистрированных или введите логин</p>
+    <GFlex
+      v-if="usersLoading"
+      direction="column"
+      gap="spacing-1"
+      style="max-height: 240px; overflow-y: auto; padding-inline-end: var(--g-spacing-1);"
+    >
+      <GFlex
+        v-for="n in 3"
+        :key="n"
+        alignItems="center"
+        gap="spacing-2"
+        padding="spacing-2"
+        style="min-width: 0;"
+      >
+        <GSkeleton variant="circle" width="28" height="28" />
+        <GFlex direction="column" gap="spacing-half" style="flex: 1; min-width: 0;">
+          <GSkeleton variant="text" width="120" />
+          <GSkeleton variant="text" width="80" />
+        </GFlex>
+      </GFlex>
+    </GFlex>
 
-      <div v-if="usersList.length > 0" class="users-scroll-list">
-        <div
-          v-for="u in usersList"
-          :key="u.id"
-          class="user-item"
-          :class="{ 'is-busy': u.status === 'in_other_room' }"
-          @click="u.status !== 'in_other_room' && (username = u.username, sendInvite(u.username))"
+    <GFlex
+      v-else-if="usersList.length > 0"
+      direction="column"
+      gap="spacing-1"
+      style="max-height: 240px; overflow-y: auto; padding-inline-end: var(--g-spacing-1);"
+    >
+      <GBox
+        v-for="u in usersList"
+        :key="u.id"
+        :style="{
+          '--g-card-background-color': 'var(--app-surface)',
+          '--g-card-border-color': 'var(--app-border)',
+          '--g-card-border-radius': 'var(--g-border-radius-l)',
+          opacity: u.status === 'in_other_room' ? 0.7 : 1,
+        }"
+        style="min-width: 0;"
+      >
+        <GCard
+          type="action"
+          size="m"
+          :disabled="u.status === 'in_other_room'"
+          @click="onUserClick(u)"
         >
-          <span class="user-avatar-icon">👤</span>
-          <div class="user-info">
-            <span class="u-name">{{ u.name }}</span>
-            <span class="u-uname">@{{ u.username }}</span>
-          </div>
-          <button
-            type="button"
-            class="mini-invite-btn"
-            :class="{ 'busy-badge': u.status === 'in_other_room' }"
-            :disabled="u.status === 'in_other_room'"
+          <GFlex
+            alignItems="center"
+            gap="spacing-2"
+            paddingBlock="spacing-2"
+            paddingInline="spacing-3"
+            textAlign="start"
+            style="min-width: 0;"
           >
-            {{ u.status === 'in_other_room' ? 'В ДРУГОЙ КОМНАТЕ' : 'Инвайт ➔' }}
-          </button>
-        </div>
-      </div>
+            <GAvatar :text="initials(u.name)" size="s" theme="normal" view="filled" />
+            <GFlex direction="column" gap="spacing-half" style="flex: 1; min-width: 0;">
+              <GText variant="subheader-2" ellipsis>{{ u.name }}</GText>
+              <GText variant="body-1" color="secondary">@{{ u.username }}</GText>
+            </GFlex>
+            <GLabel v-if="u.status === 'in_other_room'" theme="warning" size="xs">
+              В другой комнате
+            </GLabel>
+            <GFlex v-else alignItems="center" gap="spacing-1" style="flex-shrink: 0;">
+              <GText variant="body-1" color="secondary">Пригласить</GText>
+            </GFlex>
+          </GFlex>
+        </GCard>
+      </GBox>
+    </GFlex>
 
-      <form class="invite-form" @submit.prevent="sendInvite(username)">
-        <div class="form-group">
-          <input
-            v-model="username"
-            type="text"
-            placeholder="или введите @username"
-            required
-          />
-        </div>
+    <GFlex
+      id="invite-form"
+      as="form"
+      direction="column"
+      gap="spacing-3"
+      @submit.prevent="sendInvite(username)"
+    >
+      <GFlex as="label" direction="column" gap="spacing-1">
+        <GText as="span" variant="body-1" color="secondary">Логин</GText>
+        <GTextInput
+          v-model="username"
+          size="l"
+          type="text"
+          placeholder="@username"
+          :control-props="controlProps"
+          :disabled="loading"
+        />
+      </GFlex>
 
-        <div v-if="error" class="error-banner">
-          {{ error }}
-        </div>
+      <GAlert v-if="error" theme="danger" view="filled" corners="rounded" :message="error" />
+    </GFlex>
 
-        <button type="submit" class="metro-submit-btn" :disabled="loading || !username.trim()">
-          {{ loading ? "ОТПРАВКА…" : "ОТПРАВИТЬ ИНВАЙТ" }}
-        </button>
-      </form>
-    </div>
-  </div>
+    <template #footer>
+      <GButton view="normal" size="l" type="button" @click="emit('close')">Отмена</GButton>
+      <GButton
+        view="action"
+        size="l"
+        type="submit"
+        form="invite-form"
+        :loading="loading"
+        :disabled="loading || !username.trim()"
+      >
+        Отправить приглашение
+      </GButton>
+    </template>
+  </GModal>
 </template>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 900;
-  background: rgba(18, 18, 18, 0.75);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.metro-card {
-  position: relative;
-  width: 100%;
-  max-width: 440px;
-  background: #fffdf5;
-  border: 4px solid var(--ink-black);
-  border-radius: 28px;
-  padding: 28px;
-  box-shadow: 0 12px 0 var(--ink-black), inset 0 3px 0 #fff;
-}
-
-.close-btn {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  background: var(--ink-black);
-  color: #fff;
-  border: none;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  font-weight: 900;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-h3 {
-  margin: 0 0 4px 0;
-  color: var(--ink-black);
-  font-size: 18px;
-  font-weight: 900;
-}
-
-.subtitle {
-  margin: 0 0 14px 0;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.users-scroll-list {
-  max-height: 180px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding-right: 4px;
-}
-
-.user-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #fff;
-  border: 2px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 8px 12px;
-  cursor: pointer;
-  box-shadow: 0 3px 0 var(--ink-black);
-  transition: transform 0.15s, background 0.15s;
-}
-
-.user-item:hover:not(.is-busy) {
-  transform: translateY(-2px);
-  background: #ffe853;
-}
-
-.user-item.is-busy {
-  opacity: 0.65;
-  cursor: not-allowed;
-  background: #eee;
-}
-
-.mini-invite-btn.busy-badge {
-  background: #ff5252;
-  color: #fff;
-}
-
-.user-avatar-icon {
-  font-size: 1.2rem;
-}
-
-.user-info {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.u-name {
-  font-size: 13px;
-  font-weight: 900;
-  color: var(--ink-black);
-}
-
-.u-uname {
-  font-size: 11px;
-  font-weight: 700;
-  color: #666;
-}
-
-.mini-invite-btn {
-  background: #00e5ff;
-  color: var(--ink-black);
-  border: 1.5px solid var(--ink-black);
-  border-radius: 10px;
-  padding: 4px 8px;
-  font-size: 11px;
-  font-weight: 900;
-  cursor: pointer;
-}
-
-.invite-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.form-group input {
-  width: 100%;
-  background: #fff;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 10px 14px;
-  color: var(--ink-black);
-  font-weight: 800;
-  font-size: 14px;
-  outline: none;
-}
-
-.form-group input:focus {
-  box-shadow: 0 4px 0 var(--ink-black);
-}
-
-.error-banner {
-  background: #ff2a3c;
-  color: #fff;
-  border: 2px solid var(--ink-black);
-  border-radius: 12px;
-  padding: 8px 12px;
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.metro-submit-btn {
-  background: linear-gradient(180deg, #ffe853 0%, #ffb800 100%);
-  color: var(--ink-black);
-  border: 3px solid var(--ink-black);
-  border-radius: 16px;
-  padding: 12px;
-  font-weight: 900;
-  font-size: 14px;
-  cursor: pointer;
-  box-shadow: 0 5px 0 var(--ink-black);
-  transition: transform 0.2s;
-}
-
-.metro-submit-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-}
-
-.metro-submit-btn:disabled {
-  opacity: 0.5;
-}
 </style>

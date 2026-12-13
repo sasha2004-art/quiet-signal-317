@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import GButton from "./gravity/GButton.vue";
+import GDivider from "./gravity/GDivider.vue";
+import GFlex from "./gravity/GFlex.vue";
+import GIcon from "./gravity/GIcon.vue";
+import GLabel from "./gravity/GLabel.vue";
+import GOverlay from "./gravity/GOverlay.vue";
+import GText from "./gravity/GText.vue";
 
 const props = defineProps<{
   gameUrl: string;
@@ -15,176 +22,143 @@ const emit = defineEmits<{
 
 const iframeError = ref(false);
 
+const modalStyle = {
+  "--g-modal-margin": "0px",
+  "--g-modal-width": "100%",
+  "--g-modal-max-width": "100%",
+  "--g-modal-height": "100dvh",
+  "--g-modal-min-height": "100dvh",
+  "--g-modal-max-height": "100dvh",
+  "--g-modal-border-radius": "0px",
+};
+
 function openExternal() {
   window.open(props.gameUrl, "_blank", "noopener,noreferrer");
+}
+
+function onOpenChange(open: boolean) {
+  if (!open) emit("close");
 }
 </script>
 
 <template>
-  <div class="metro-game-overlay" data-testid="game-overlay">
-    <div class="metro-game-container">
-      <header class="metro-game-header">
-        <div class="game-info">
-          <span class="metro-badge-pill">🎮 В ИГРЕ</span>
-          <h2 class="game-title">{{ gameTitle || 'Яндекс Игра' }}</h2>
-          <span v-if="formattedTime" class="metro-timer-pill">⏱️ {{ formattedTime }}</span>
-        </div>
+  <GOverlay
+    :open="true"
+    :onOpenChange="onOpenChange"
+    :style="modalStyle"
+    disable-outside-click
+    disable-escape-key-down
+    aria-label="Игровой оверлей"
+  >
+    <GFlex
+      direction="column"
+      height="100dvh"
+      data-testid="game-overlay"
+      style="background: var(--app-surface);"
+    >
+      <GFlex
+        alignItems="center"
+        justifyContent="space-between"
+        gap="spacing-3"
+        wrap="wrap"
+        paddingBlock="spacing-2"
+        paddingInline="spacing-4"
+        style="background: var(--app-surface); flex-shrink: 0;"
+      >
+        <GFlex alignItems="center" gap="spacing-2" style="min-width: 0;">
+          <GLabel theme="success" size="s">В игре</GLabel>
+          <GText as="h2" variant="subheader-2">{{ gameTitle || "Яндекс Игра" }}</GText>
+          <GText v-if="formattedTime" variant="code-inline-2" color="secondary">
+            {{ formattedTime }}
+          </GText>
+          <span class="game-overlay__hint">
+            <GText variant="caption-2" color="hint">
+              Если игра не встроилась, откройте её в новой вкладке.
+            </GText>
+          </span>
+        </GFlex>
 
-        <div class="game-actions">
-          <button type="button" class="metro-action-btn pause" @click="emit('toggle-pause')">
-            {{ isPaused ? '▶ ВОЗОБНОВИТЬ' : '⏸ ПАУЗА' }}
-          </button>
-          <button type="button" class="metro-action-btn external" @click="openExternal">
-            ↗️ В новой вкладке
-          </button>
-          <button type="button" class="metro-action-btn close" data-testid="game-overlay-close" @click="emit('close')">
-            ✖ ВЫЙТИ ИЗ ИГРЫ
-          </button>
-        </div>
-      </header>
+        <GFlex alignItems="center" gap="spacing-2" wrap="wrap">
+          <GButton view="outlined" size="m" @click="emit('toggle-pause')">
+            <GIcon :name="isPaused ? 'play' : 'pause'" :size="16" class="has-label" />
+            {{ isPaused ? "Продолжить" : "Пауза" }}
+          </GButton>
 
-      <div class="game-iframe-wrapper">
+          <GButton view="outlined" size="m" @click="openExternal">
+            <GIcon name="arrow-up-right-from-square" :size="16" class="has-label" />
+            В новой вкладке
+          </GButton>
+
+          <GButton
+            view="outlined-danger"
+            size="m"
+            data-testid="game-overlay-close"
+            @click="emit('close')"
+          >
+            <GIcon name="xmark" :size="16" class="has-label" />
+            Выйти из игры
+          </GButton>
+        </GFlex>
+      </GFlex>
+
+      <GDivider />
+
+      <div class="game-overlay__frame">
         <iframe
           v-if="!iframeError"
           :src="gameUrl"
-          class="game-iframe"
+          :title="gameTitle || 'Яндекс Игра'"
+          class="game-overlay__iframe"
           allow="autoplay; fullscreen; keyboard; microphone; geolocation"
           sandbox="allow-forms allow-modals allow-orientation-lock allow-pointer-lock allow-popups allow-same-origin allow-scripts"
           @error="iframeError = true"
         ></iframe>
 
-        <div v-else class="iframe-fallback">
-          <p>Браузер ограничивает встраивание данной игры в оверлей.</p>
-          <button type="button" class="metro-action-btn external" @click="openExternal">
-            Открыть игру в новой вкладке ↗
-          </button>
-        </div>
+        <GFlex
+          v-else
+          direction="column"
+          alignItems="center"
+          justifyContent="center"
+          gap="spacing-3"
+          padding="spacing-6"
+          height="100%"
+          textAlign="center"
+        >
+          <GText as="p" variant="body-2" color="secondary">
+            Браузер ограничивает встраивание этой игры в оверлей.
+          </GText>
+          <GButton view="action" size="l" @click="openExternal">
+            Открыть игру в новой вкладке
+          </GButton>
+        </GFlex>
       </div>
-    </div>
-  </div>
+    </GFlex>
+  </GOverlay>
 </template>
 
 <style scoped>
-.metro-game-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(18, 18, 18, 0.95);
-  backdrop-filter: blur(12px);
-  display: flex;
-  flex-direction: column;
+.game-overlay__hint {
+  max-width: 360px;
+  min-width: 0;
 }
 
-.metro-game-container {
-  display: flex;
-  flex-direction: column;
-  width: 100vw;
-  height: 100vh;
-}
-
-.metro-game-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 24px;
-  background: #fffdf5;
-  border-bottom: 3.5px solid var(--ink-black);
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25);
-  z-index: 10;
-}
-
-.game-info {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.metro-badge-pill {
-  font-size: 11px;
-  font-weight: 900;
-  padding: 5px 12px;
-  border-radius: var(--r-pill);
-  background: #3df24f;
-  color: var(--ink-black);
-  border: 2px solid var(--ink-black);
-  letter-spacing: 0.05em;
-}
-
-.game-title {
-  font-size: 18px;
-  font-weight: 900;
-  color: var(--ink-black);
-  margin: 0;
-}
-
-.metro-timer-pill {
-  font-size: 13px;
-  font-weight: 900;
-  color: var(--ink-black);
-  background: #00e5ff;
-  padding: 4px 12px;
-  border-radius: var(--r-pill);
-  border: 2px solid var(--ink-black);
-}
-
-.game-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.metro-action-btn {
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  padding: 8px 14px;
-  font-weight: 900;
-  font-size: 12px;
-  cursor: pointer;
-  box-shadow: 0 4px 0 var(--ink-black);
-  transition: transform 0.2s;
-}
-
-.metro-action-btn:hover {
-  transform: translateY(-2px);
-}
-
-.metro-action-btn.pause {
-  background: #ffe853;
-  color: var(--ink-black);
-}
-
-.metro-action-btn.external {
-  background: #fff;
-  color: var(--ink-black);
-}
-
-.metro-action-btn.close {
-  background: #ff2a3c;
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
-}
-
-.game-iframe-wrapper {
+.game-overlay__frame {
   flex: 1;
-  width: 100%;
+  min-height: 0;
   position: relative;
-  background: #000;
+  background: var(--g-color-base-contrast);
 }
 
-.game-iframe {
+.game-overlay__iframe {
   width: 100%;
   height: 100%;
   border: none;
+  display: block;
 }
 
-.iframe-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: #fff;
-  gap: 16px;
-  font-size: 16px;
-  font-weight: 800;
+@media (max-width: 640px) {
+  .game-overlay__hint {
+    display: none;
+  }
 }
 </style>

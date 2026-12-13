@@ -1,69 +1,47 @@
+/*
+ * Design tokens live in Gravity UI (`--g-*`). This file only adds the app's
+ * layout constants and the handful of semantic aliases the screens share.
+ */
 :root {
-  /* Светлая палитра в духе Яндекс Игр (официальные токены сайта) */
-  --ink-black: #2d2d2f;
-  --bg: #f4f4f6;
-  --bg-elevated: #ffffff;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --surface-2: #f7f7f8;
-  --surface-3: #eeeef1;
-  --border: rgba(45, 45, 47, 0.08);
-  --border-strong: rgba(45, 45, 47, 0.14);
-  --text: #2d2d2f;
-  --muted: #6a6b70;
-  --faint: #85868b;
+  --app-content-width: 1120px;
+  --app-header-height: 56px;
+  --app-banner-offset: 64px;
+}
 
-  /* Фирменный жёлтый Яндекс Игр (#ffd00d) и фиолетовый бренд-акцент */
-  --accent: #ffd00d;
-  --accent-hover: #ffdb4d;
-  --accent-soft: #fff8dc;
-  --accent-ink: #2d2d2f;
-  --game-accent: #edb200;
-  --violet: #6b58ff;
-  --violet-soft: #f1f0ff;
+.g-root {
+  /* Surfaces */
+  --app-surface: var(--g-color-base-background);
+  --app-surface-muted: var(--g-color-base-generic-ultralight);
+  --app-border: var(--g-color-line-generic);
+  --app-border-strong: var(--g-color-line-generic-hover);
 
-  /* Статусы участников */
-  --ready: #1fc852;
-  --ready-dark: #14ac42;
-  --ready-bg: rgba(31, 200, 82, 0.12);
-  --connected: #6a6b70;
-  --connected-dark: #5b5b5f;
-  --lost: #85868b;
-  --lost-dark: #6a6b70;
-  --lost-alert: #ff3533;
-  --danger-bg: #fff1f1;
-  --danger-text: #c80f0d;
-  --danger-border: rgba(255, 53, 51, 0.28);
+  /* Text */
+  --app-text: var(--g-color-text-primary);
+  --app-text-secondary: var(--g-color-text-secondary);
+  --app-text-hint: var(--g-color-text-hint);
 
-  /* Дополнительные акценты */
-  --admin-accent: #ffd00d;
-  --admin-lime: #ffd00d;
+  /* One UI accent: Gravity UI brand (amber). Statuses use --g-color-text-* directly. */
+  --app-accent: var(--g-color-base-brand);
+  --app-accent-text: var(--g-color-text-brand-contrast);
 
-  /* Радиусы и отступы (официальная сетка 8/16 px) */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-dock: 20px;
-  --r-pill: 999px;
+  /* Brand mark: the red Yandex "Я", not a UI accent */
+  --brand-yandex-red: #fc3f1d;
 
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 24px;
-  --s-6: 32px;
+  /* Yandex faces; Gravity UI keeps its own scale and weights */
+  --g-font-family-sans: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --g-font-family-monospace: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --g-text-display-font-family: "YS Display", "YS Text", "Helvetica Neue", Helvetica, Arial,
+    sans-serif;
+  --g-text-header-font-family: "YS Display", "YS Text", "Helvetica Neue", Helvetica, Arial,
+    sans-serif;
+  --g-text-subheader-font-family: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --g-text-body-font-family: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --g-text-caption-font-family: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --g-text-display-font-weight: 500;
+  --g-text-header-font-weight: 500;
+  --g-text-subheader-font-weight: 500;
+}
 
-  /* Типографика: YS Text / YS Display — фирменные шрифты Яндекса */
-  --font-sans: "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-display: "YS Display", "YS Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-  /* Тени и переходы */
-  --shadow-sm: 0 1px 3px rgba(45, 45, 47, 0.08);
-  --shadow-md: 0 8px 24px rgba(45, 45, 47, 0.1);
-  --shadow-lg: 0 20px 40px rgba(45, 45, 47, 0.14);
-
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring-bounce: cubic-bezier(0.22, 1, 0.36, 1);
-  --spring-card: cubic-bezier(0.22, 1, 0.36, 1);
+.g-root_theme_dark {
+  --brand-yandex-red: #ff6b4a;
 }
