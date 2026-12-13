@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { computed, ref, watch, onMounted } from "vue";
 import MetroBackground from "../components/MetroBackground.vue";
-import AuthModal from "../components/AuthModal.vue";
 import { useAuth } from "../composables/useAuth";
 
 const props = defineProps<{
@@ -9,6 +8,7 @@ const props = defineProps<{
   initialCode: string;
   loading: boolean;
   error: string | null;
+  authError?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -16,8 +16,7 @@ const emit = defineEmits<{
   join: [code: string, name: string];
 }>();
 
-const { currentUser, checkAuth } = useAuth();
-const authModalOpen = ref(false);
+const { currentUser, authEnabled, checkAuth, logout } = useAuth();
 
 const name = ref(props.initialName);
 const code = ref(props.initialCode);
@@ -25,14 +24,18 @@ const isPersistent = ref(false);
 const localError = ref("");
 
 onMounted(() => {
-  void checkAuth();
+  void checkAuth().then((account) => {
+    if (account?.displayName && !name.value.trim()) {
+      name.value = account.displayName;
+    }
+  });
 });
 
 watch(
   currentUser,
-  (user) => {
-    if (user && user.name) {
-      name.value = user.name;
+  (account) => {
+    if (account?.displayName && !name.value.trim()) {
+      name.value = account.displayName;
     }
   },
   { immediate: true }
@@ -44,6 +47,18 @@ watch(
     code.value = value;
   }
 );
+
+watch(
+  () => props.initialName,
+  (value) => {
+    if (!name.value.trim()) name.value = value;
+  }
+);
+
+const loginUrl = computed(() => {
+  const returnTo = window.location.pathname + window.location.search;
+  return `/api/auth/yandex?returnTo=${encodeURIComponent(returnTo)}`;
+});
 
 function extractRoomCode(raw: string): string {
   const trimmed = raw.trim();
@@ -103,9 +118,19 @@ function handleJoin() {
           <span class="brand-sub">Комната для друзей</span>
         </div>
         <div class="brand-right">
-          <button type="button" class="auth-chip" @click="authModalOpen = true">
-            👤 {{ currentUser ? currentUser.name : "Вход / Регистрация" }}
-          </button>
+          <a v-if="authEnabled && !currentUser" class="auth-chip" :href="loginUrl">
+            👤 Войти с Яндекс ID
+          </a>
+          <template v-else-if="currentUser">
+            <img
+              v-if="currentUser.avatarUrl"
+              class="auth-chip-avatar"
+              :src="currentUser.avatarUrl"
+              :alt="currentUser.displayName"
+            />
+            <span class="auth-chip">👤 {{ currentUser.displayName }}</span>
+            <button class="auth-logout" type="button" @click="logout()">Выйти</button>
+          </template>
           <span class="status-indicator">
             <span class="status-dot" />
             Онлайн
@@ -185,8 +210,8 @@ function handleJoin() {
         </section>
       </div>
 
-      <p v-if="localError || error" class="error-banner" role="alert">
-        {{ localError || error }}
+      <p v-if="localError || error || authError" class="error-banner" role="alert">
+        {{ localError || error || authError }}
       </p>
 
       <footer class="home-footer">
@@ -196,12 +221,6 @@ function handleJoin() {
         </span>
       </footer>
     </main>
-
-    <AuthModal
-      v-if="authModalOpen"
-      @authenticated="(u) => { currentUser = u; name = u.name; }"
-      @close="authModalOpen = false"
-    />
   </div>
 </template>
 
@@ -296,6 +315,14 @@ function handleJoin() {
   background: var(--accent-hover);
 }
 
+.auth-chip-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
 .status-indicator {
   display: inline-flex;
   align-items: center;
@@ -330,6 +357,89 @@ h1 {
   max-width: 62ch;
   line-height: 1.5;
   margin-bottom: 24px;
+}
+
+.auth-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: fit-content;
+  margin: 0 0 22px;
+  padding: 9px 13px;
+  background: #fff;
+  border: 3px solid var(--ink-black);
+  border-radius: 18px;
+  box-shadow: 0 4px 0 var(--ink-black);
+}
+
+.auth-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid var(--ink-black);
+}
+
+.auth-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.auth-text {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.auth-text strong {
+  font-weight: 900;
+}
+
+.auth-logout {
+  border: none;
+  background: none;
+  color: #d90429;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.yandex-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #fc3f1d;
+  color: #fff;
+  border: 2.5px solid var(--ink-black);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink-black);
+  font-size: 13px;
+  font-weight: 900;
+  text-decoration: none;
+  transition: transform 0.25s var(--spring-bounce);
+}
+
+.yandex-login:hover {
+  transform: translateY(-2px);
+}
+
+.ya-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #fc3f1d;
+  font-weight: 900;
 }
 
 .home-grid {

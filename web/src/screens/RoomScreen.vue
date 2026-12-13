@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import type { Snapshot, User } from "../api/types";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import type { Snapshot } from "../api/types";
 import { useRoom } from "../composables/useRoom";
+import { useAuth } from "../composables/useAuth";
 import { useGameTimer } from "../composables/useGameTimer";
 import { getGameTheme } from "../utils/gameThemes";
 import MetroBackground from "../components/MetroBackground.vue";
@@ -10,7 +11,6 @@ import PlayerCard from "../components/PlayerCard.vue";
 import ConnectionBanner from "../components/ConnectionBanner.vue";
 import LogPanel from "../components/LogPanel.vue";
 import ChatPanel from "../components/ChatPanel.vue";
-import AuthModal from "../components/AuthModal.vue";
 import InviteModal from "../components/InviteModal.vue";
 import AddGameModal from "../components/AddGameModal.vue";
 import InviteNotificationModal from "../components/InviteNotificationModal.vue";
@@ -63,11 +63,19 @@ const { formattedTime } = useGameTimer(
 
 const logOpen = ref(false);
 const chatOpen = ref(true);
-const authModalOpen = ref(false);
 const inviteModalOpen = ref(false);
 const addGameModalOpen = ref(false);
-const currentUser = ref<User | null>(null);
+const { currentUser, authEnabled, checkAuth } = useAuth();
 const incomingInvite = ref<{ fromName: string; roomCode: string } | null>(null);
+
+onMounted(() => {
+  void checkAuth();
+});
+
+const loginUrl = computed(() => {
+  const returnTo = window.location.pathname + window.location.search;
+  return `/api/auth/yandex?returnTo=${encodeURIComponent(returnTo)}`;
+});
 
 const toast = ref<string | null>(null);
 const launching = ref(false);
@@ -87,7 +95,8 @@ watch(
   (latest) => {
     if (latest && latest.type === "user_invited") {
       const summary = latest.summary;
-      if (summary && currentUser.value && summary.includes(currentUser.value.username)) {
+      const login = currentUser.value?.login;
+      if (summary && login && summary.toLowerCase().includes(login.toLowerCase())) {
         incomingInvite.value = {
           fromName: "Игрок",
           roomCode: room.value.code,
@@ -182,11 +191,6 @@ async function handleExitGame() {
   await setInGame(false);
 }
 
-function handleAuthenticated(user: User) {
-  currentUser.value = user;
-  showToast(`Привет, ${user.name}!`);
-}
-
 function handleInvited(user: string) {
   showToast(`Приглашение отправлено ${user}`);
 }
@@ -249,9 +253,12 @@ onBeforeUnmount(() => {
           + <span>Игра Яндекс</span>
         </button>
 
-        <button type="button" class="hud-btn" @click="authModalOpen = true">
-          👤 <span>{{ currentUser ? currentUser.name : "Вход" }}</span>
-        </button>
+        <a v-if="authEnabled && !currentUser" class="hud-btn" :href="loginUrl">
+          👤 <span>Войти</span>
+        </a>
+        <span v-else-if="currentUser" class="hud-btn account-chip">
+          👤 <span>{{ currentUser.displayName }}</span>
+        </span>
 
         <button
           type="button"
@@ -382,12 +389,6 @@ onBeforeUnmount(() => {
       :is-paused="!isSelfInGame"
       @toggle-pause="togglePauseGame"
       @close="handleExitGame"
-    />
-
-    <AuthModal
-      v-if="authModalOpen"
-      @authenticated="handleAuthenticated"
-      @close="authModalOpen = false"
     />
 
     <InviteModal

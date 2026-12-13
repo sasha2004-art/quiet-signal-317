@@ -25,7 +25,9 @@ onMounted(async () => {
     const res = await api.listUsers(props.roomCode);
     if (res?.users) {
       usersList.value = res.users.filter(
-        (u) => !currentUser.value || u.username.toLowerCase() !== currentUser.value.username.toLowerCase()
+        (u) =>
+          !currentUser.value?.login ||
+          u.username.toLowerCase() !== currentUser.value.login.toLowerCase()
       );
     }
   } catch {

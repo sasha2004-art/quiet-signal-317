@@ -64,18 +64,13 @@ func (h *UserHub) BroadcastInvite(toUsername string, payloadJSON string) {
 }
 
 func (a *API) streamUserEvents(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || c.Value == "" {
+	account, ok := a.account(r)
+	if !ok || account.Login == "" {
 		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Не авторизован", nil, nil)
 		return
 	}
-	u, ok := a.auth.GetByToken(c.Value)
-	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Сессия недействительна", nil, nil)
-		return
-	}
 
-	ch, cancel := a.userHub.Subscribe(u.Username)
+	ch, cancel := a.userHub.Subscribe(account.Login)
 	defer cancel()
 
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
@@ -155,7 +150,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if reset {
 		payload := snapshotEventDTO{
 			Room:  state,
-			You:   meDTO{PID: pid},
+			You:   a.meFor(r, pid),
 			Games: a.catalog.Games(),
 			Seq:   state.Seq,
 			Reset: true,

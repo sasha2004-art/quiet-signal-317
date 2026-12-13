@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import type { Participant } from "../api/types";
 import PlayerAvatar from "./PlayerAvatar.vue";
 import { createSeededAvatar } from "../utils/avatar";
@@ -32,6 +32,14 @@ const gameTimerFormatted = computed(() => {
 });
 
 const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.participant.pid}`, props.isHost));
+const photoFailed = ref(false);
+
+watch(
+  () => props.participant.avatarUrl,
+  () => {
+    photoFailed.value = false;
+  }
+);
 </script>
 
 <template>
@@ -42,7 +50,14 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
     :aria-label="`${participant.name}: ${statusLabel}`"
   >
     <div class="avatar-box">
-      <PlayerAvatar :avatar="avatar" />
+      <img
+        v-if="participant.avatarUrl && !photoFailed"
+        class="user-photo"
+        :src="participant.avatarUrl"
+        :alt="participant.name"
+        @error="photoFailed = true"
+      />
+      <PlayerAvatar v-else :avatar="avatar" />
       <span class="status-dot" />
     </div>
 
@@ -150,6 +165,13 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
   align-items: center;
   gap: 5px;
   min-width: 0;
+}
+
+.user-photo {
+  width: 100%;
+  height: 100%;
+  border-radius: 9px;
+  object-fit: cover;
 }
 
 .user-label {

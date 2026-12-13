@@ -5,8 +5,15 @@ import (
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
+type accountDTO struct {
+	Login       string `json:"login"`
+	DisplayName string `json:"displayName"`
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+}
+
 type meDTO struct {
-	PID string `json:"pid"`
+	PID     string      `json:"pid"`
+	Account *accountDTO `json:"account,omitempty"`
 }
 
 type snapshotDTO struct {
@@ -35,22 +42,11 @@ type errorEnvelope struct {
 	Error errorBody `json:"error"`
 }
 
-type registerReq struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Name     string `json:"name"`
-}
-
-type loginReq struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
-
 type userDTO struct {
 	ID        string `json:"id"`
 	Username  string `json:"username"`
 	Name      string `json:"name"`
-	CreatedAt string `json:"createdAt"`
+	CreatedAt string `json:"createdAt,omitempty"`
 	Status    string `json:"status,omitempty"`
 }
 

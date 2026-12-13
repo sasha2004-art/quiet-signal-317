@@ -22,6 +22,7 @@ type Launch struct {
 type Participant struct {
 	PID       string           `json:"pid"`
 	Name      string           `json:"name"`
+	AvatarURL string           `json:"avatarUrl,omitempty"`
 	Ready     bool             `json:"ready"`
 	Status    Status           `json:"status"`
 	JoinedAt  time.Time        `json:"joinedAt"`
@@ -81,6 +82,10 @@ type Room struct {
 }
 
 func newRoom(code, hostPID, hostName string, maxParticipants int, isPersistent bool, now func() time.Time) *Room {
+	return newRoomWithAvatar(code, hostPID, hostName, "", maxParticipants, isPersistent, now)
+}
+
+func newRoomWithAvatar(code, hostPID, hostName, hostAvatarURL string, maxParticipants int, isPersistent bool, now func() time.Time) *Room {
 	ts := now()
 	r := &Room{
 		code:             code,
@@ -99,6 +104,7 @@ func newRoom(code, hostPID, hostName string, maxParticipants int, isPersistent b
 	p := &Participant{
 		PID:       hostPID,
 		Name:      hostName,
+		AvatarURL: hostAvatarURL,
 		Status:    StatusConnected,
 		JoinedAt:  ts,
 		lastSeen:  ts,
@@ -168,6 +174,10 @@ func (r *Room) BroadcastCatalogUpdated(actorPID string, games any) {
 }
 
 func (r *Room) Join(pid, rawName string) (State, error) {
+	return r.JoinWithAvatar(pid, rawName, "")
+}
+
+func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 	name, err := SanitizeName(rawName)
 	if err != nil {
 		return State{}, err
@@ -178,8 +188,16 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 	r.lastActivity = r.now()
 
 	if p := r.byPID[pid]; p != nil {
+		changed := false
 		if p.Name != name {
 			p.Name = name
+			changed = true
+		}
+		if p.AvatarURL != avatarURL {
+			p.AvatarURL = avatarURL
+			changed = true
+		}
+		if changed {
 			r.version++
 			r.appendEventLocked(EventParticipantJoined, pid, map[string]any{"participant": *p}, true)
 		}
@@ -203,6 +221,7 @@ func (r *Room) Join(pid, rawName string) (State, error) {
 	p := &Participant{
 		PID:       pid,
 		Name:      name,
+		AvatarURL: avatarURL,
 		Status:    StatusConnected,
 		JoinedAt:  now,
 		lastSeen:  now,
@@ -312,6 +331,16 @@ func (r *Room) transferHostLocked() {
 		"hostPid":     best.PID,
 		"prevHostPid": prev,
 	}, true)
+}
+
+// SetParticipantUsername привязывает участника к логину Яндекс ID.
+// Логин нужен инвайтам: поиск «занят ли игрок в другой комнате».
+func (r *Room) SetParticipantUsername(pid, username string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p := r.byPID[pid]; p != nil {
+		p.Username = strings.TrimSpace(username)
+	}
 }
 
 func (r *Room) ContainsUser(username string) bool {

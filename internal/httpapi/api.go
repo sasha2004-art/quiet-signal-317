@@ -9,6 +9,7 @@ import (
 
 	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
+	"github.com/sasha2004-art/quiet-signal-317/internal/db"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
 )
 
@@ -20,28 +21,28 @@ type Config struct {
 	RateLimitRPS   int
 	// DBPath — путь к файлу SQLite; пустая строка означает значение по умолчанию.
 	DBPath string
+	Auth   *auth.Service
 }
 
 type API struct {
 	mgr     *room.Manager
 	catalog *catalog.Catalog
+	store   *db.Store
 	auth    *auth.Service
 	userHub *UserHub
 	cfg     Config
 	limiter *limiter
 }
 
-func NewAPI(mgr *room.Manager, cat *catalog.Catalog, authSvc *auth.Service, cfg Config) *API {
+func NewAPI(mgr *room.Manager, cat *catalog.Catalog, store *db.Store, cfg Config) *API {
 	if cfg.RateLimitRPS <= 0 {
 		cfg.RateLimitRPS = 20
-	}
-	if authSvc == nil {
-		authSvc = auth.New(nil)
 	}
 	return &API{
 		mgr:     mgr,
 		catalog: cat,
-		auth:    authSvc,
+		store:   store,
+		auth:    cfg.Auth,
 		userHub: NewUserHub(),
 		cfg:     cfg,
 		limiter: newLimiter(cfg.RateLimitRPS),
@@ -69,11 +70,23 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 
-func (a *API) snapshot(state room.State, pid string) snapshotDTO {
+func (a *API) snapshot(r *http.Request, state room.State, pid string) snapshotDTO {
 	return snapshotDTO{
 		Room:  state,
-		You:   meDTO{PID: pid},
+		You:   a.meFor(r, pid),
 		Games: a.catalog.Games(),
 		Seq:   state.Seq,
 	}
+}
+
+func (a *API) meFor(r *http.Request, pid string) meDTO {
+	me := meDTO{PID: pid}
+	if account, ok := a.account(r); ok {
+		me.Account = &accountDTO{
+			Login:       account.Login,
+			DisplayName: account.Name,
+			AvatarURL:   account.AvatarURL,
+		}
+	}
+	return me
 }

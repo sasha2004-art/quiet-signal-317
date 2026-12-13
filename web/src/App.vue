@@ -15,7 +15,7 @@ function readRoomFromUrl(): string {
   return (params.get("room") ?? "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }
 
-const { currentUser, checkAuth } = useAuth();
+const { currentUser, checkAuth, logout } = useAuth();
 const playerName = ref(window.localStorage.getItem(STORAGE_NAME) ?? "");
 const urlCode = readRoomFromUrl();
 
@@ -23,6 +23,21 @@ const snapshot = ref<Snapshot | null>(null);
 const joinCode = ref(urlCode || window.localStorage.getItem(STORAGE_CODE) || "");
 const error = ref<string | null>(null);
 const loading = ref(false);
+const authError = ref<string | null>(readAuthError());
+
+function readAuthError(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const value = params.get("auth");
+  if (!value) return null;
+
+  params.delete("auth");
+  const url = new URL(window.location.href);
+  url.search = params.toString();
+  window.history.replaceState({}, "", url.toString());
+
+  if (value === "denied") return "Вход через Яндекс ID отменён";
+  return "Не удалось войти через Яндекс ID. Попробуйте ещё раз.";
+}
 
 const activeInvite = ref<{ fromName: string; roomCode: string } | null>(null);
 let userEventSource: EventSource | null = null;
@@ -134,10 +149,12 @@ function setupUserEvents() {
   api.getPendingInvites().then((res) => {
     if (res?.invites && res.invites.length > 0) {
       const first = res.invites[0];
-      activeInvite.value = {
-        fromName: first.fromName || "Друг",
-        roomCode: first.roomCode,
-      };
+      if (first) {
+        activeInvite.value = {
+          fromName: first.fromName || "Друг",
+          roomCode: first.roomCode,
+        };
+      }
     }
   }).catch(() => {});
 }
@@ -148,7 +165,7 @@ watch(currentUser, () => {
 
 function handleAcceptInvite(targetRoomCode: string) {
   activeInvite.value = null;
-  const nameToUse = currentUser.value?.name || playerName.value || "Игрок";
+  const nameToUse = currentUser.value?.displayName || playerName.value || "Игрок";
   void joinRoom(targetRoomCode, nameToUse);
 }
 
@@ -166,8 +183,8 @@ function onPopState() {
 onMounted(() => {
   window.addEventListener("popstate", onPopState);
   void checkAuth().then(() => {
-    if (currentUser.value?.name) {
-      playerName.value = currentUser.value.name;
+    if (currentUser.value?.displayName && !playerName.value.trim()) {
+      playerName.value = currentUser.value.displayName;
     }
     setupUserEvents();
   });
@@ -189,8 +206,10 @@ onBeforeUnmount(() => {
       :initial-code="joinCode"
       :loading="loading"
       :error="error"
+      :auth-error="authError"
       @create="createRoom"
       @join="joinRoom"
+      @logout="logout"
     />
 
     <InviteNotificationModal
