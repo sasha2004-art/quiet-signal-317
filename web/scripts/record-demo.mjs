@@ -173,12 +173,22 @@ async function main() {
 
     await host.getByTestId("launch-btn").click();
     await guest.getByTestId("game-overlay").waitFor({ state: "visible", timeout: 15000 });
-    await hold(3000);
+    await host.getByTestId("game-embed-fallback").waitFor({ state: "visible", timeout: 15000 });
+    await hold(2500);
     await Promise.all([
-      caption(host, "7. Оверлей игры открылся у обоих"),
-      caption(guest, "7. Та же игра и тот же запуск"),
+      caption(host, "7. Яндекс не разрешает iframe — игра откроется в новой вкладке"),
+      caption(guest, "7. Та же игра и тот же запуск у обоих"),
     ]);
     await hold(4000);
+
+    const popupPromise = host.waitForEvent("popup", { timeout: 10000 }).catch(() => null);
+    await host
+      .getByTestId("game-embed-fallback")
+      .getByRole("button", { name: /Открыть игру/ })
+      .click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await hold(1500);
 
     const hostOverlay = host.getByTestId("game-overlay");
     await hostOverlay.getByRole("button", { name: /Пауза/ }).click();

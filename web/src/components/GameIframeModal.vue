@@ -159,7 +159,7 @@ function onOpenChange(open: boolean) {
   flex: 1;
   min-height: 0;
   position: relative;
-  background: var(--g-color-base-contrast);
+  background: var(--g-color-base-background);
 }
 
 .game-overlay__iframe {

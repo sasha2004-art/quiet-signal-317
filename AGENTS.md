@@ -15,6 +15,7 @@
 4. Сверься с `docs/planning/07-coding-convention.md` (детальные правила кода).
 5. Посмотри `docs/planning/08-roadmap.md` — кто в каком блоке и что нельзя ломать.
 6. UI собран в `web/` (Vue 3 + Vite); визуальный эталон и карта фейков — `docs/design/ui-reference.md`.
+   Если переписываешь фронтенд с нуля — спецификация: `docs/frontend-spec.md`.
 7. Демо и проверки: `docs/demo.md`, `scripts/verify.sh`, `make e2e`.
 8. Деплой/восстановление VPS: `deploy/README.md`.
 

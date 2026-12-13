@@ -20,8 +20,9 @@ make build && make run          # http://127.0.0.1:8080
 - Проверка рестарта: `./scripts/verify-persistence.sh`.
 - E2E: `make e2e` (11 сценариев, включая оверлей гостя, F5 хоста, recoveryMs, голосование,
   lost-место и 404).
-- Видео: `make demo-video` (happy path) и `make test-video` (ошибки/восстановление).
-- Fallback-видео: [`demo-fallback.mp4`](demo-fallback.mp4) (85 с, два окна рядом, offline и рестарт).
+- Видео: [`demo-fallback.mp4`](demo-fallback.mp4) (84 с, happy path + offline + рестарт)
+  и [`test-errors.mp4`](test-errors.mp4) (78 с: 404, room_full, F5, lost-место, рестарт).
+  Перезапись: `make demo-video` и `make test-video`.
 - Сброс состояния: остановить сервер, удалить `data/quiet_signal.db*`, запустить снова.
 
 ---
