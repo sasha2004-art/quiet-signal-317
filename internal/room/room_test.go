@@ -217,7 +217,7 @@ func TestHostCanRemoveLostParticipant(t *testing.T) {
 	}
 }
 
-func TestVoteDoesNotBumpVersionAndResetsOnGameChange(t *testing.T) {
+func TestVoteDoesNotBumpVersionAndSurvivesGameChangeAndLaunch(t *testing.T) {
 	t.Parallel()
 
 	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
@@ -232,23 +232,38 @@ func TestVoteDoesNotBumpVersionAndResetsOnGameChange(t *testing.T) {
 	if state.Version != before {
 		t.Fatalf("vote bumped version: %d -> %d", before, state.Version)
 	}
-	var guest *Participant
-	for i := range state.Participants {
-		if state.Participants[i].PID == "p2" {
-			guest = &state.Participants[i]
+
+	voteOf := func(pid string) string {
+		for _, p := range r.Snapshot().Participants {
+			if p.PID == pid {
+				return p.Vote
+			}
 		}
+		return ""
 	}
-	if guest == nil || guest.Vote != "game-1" {
-		t.Fatalf("guest vote = %+v", guest)
+	if vote := voteOf("p2"); vote != "game-1" {
+		t.Fatalf("guest vote = %q, want game-1", vote)
 	}
 
+	// Хост пролистывает карточки: смена игры не должна стирать голоса.
 	if _, err := r.ChangeGame("p1", "game-change", "game-2", r.Snapshot().Version); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range r.Snapshot().Participants {
-		if p.Vote != "" {
-			t.Fatalf("vote %q not cleared on game change", p.Vote)
+	if vote := voteOf("p2"); vote != "game-1" {
+		t.Fatalf("vote after game change = %q, want game-1", vote)
+	}
+
+	// Запуск игры тоже не трогает голоса.
+	for _, pid := range []string{"p1", "p2"} {
+		if _, err := r.SetReady(pid, "ready-"+pid, true); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if _, err := r.LaunchGame("p1", "launch-1", r.Snapshot().Version, "https://example.test/game"); err != nil {
+		t.Fatal(err)
+	}
+	if vote := voteOf("p2"); vote != "game-1" {
+		t.Fatalf("vote after launch = %q, want game-1", vote)
 	}
 }
 

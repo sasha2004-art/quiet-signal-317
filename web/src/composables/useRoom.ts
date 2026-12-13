@@ -281,7 +281,6 @@ export function useRoom(initial: Snapshot) {
         room.value.participants.forEach((p) => {
           p.ready = false;
           p.inGame = false;
-          p.vote = "";
           p.gameTime = p.gameTimes?.[game.gameId] ?? 0;
         });
         const title = games.value.find((g) => g.id === game.gameId)?.title ?? game.gameId;
