@@ -209,7 +209,7 @@ async function segmentRecovery(browser) {
   await ensureDark(page);
   await joinRoom(guest, code, "Боря");
   await hold(1000);
-  await caption(page, "Сценарий 3: обрыв связи, F5, lost-место и рестарт сервера");
+  await caption(page, "Сценарий 3: обрыв связи, F5 и рестарт сервера");
   await hold(2500);
 
   // 1. Offline гостя → lost у хоста → восстановление
@@ -227,17 +227,6 @@ async function segmentRecovery(browser) {
   await page.reload();
   await hold(2500);
   await caption(page, "После F5 хост остался хостом");
-  await hold(2500);
-
-  // 3. Гость закрывает вкладку → lost → хост освобождает место
-  await guestCtx.close();
-  await hold(5500);
-  await caption(page, "Гость закрыл вкладку — место можно освободить");
-  await hold(2500);
-  const lostCard = page.locator(sel.participant).filter({ hasText: "Боря" });
-  await lostCard.getByRole(sel.removeLost.role, { name: sel.removeLost.name }).click();
-  await hold(2500);
-  await caption(page, "Место освобождено, комната снова доступна");
   await hold(2500);
 
   // 4. Рестарт сервера → комната восстанавливается из SQLite

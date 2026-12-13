@@ -29,9 +29,9 @@
   (`POST /api/rooms/{code}/kick`), комната не блокируется закрытой вкладкой.
 - **Замер recoveryMs**: e2e 3 прогона → 4–8 мс от возврата сети до SSE-синхронизации;
   после рестарта сервера — 320 мс.
-- **Fallback-видео**: [`docs/demo-fallback.mp4`](../demo-fallback.mp4) (84 с, два окна, offline и рестарт).
-- **Видео ошибок/восстановления**: [`docs/test-errors.mp4`](../test-errors.mp4) (78 с: 404,
-  room_full, offline, F5, lost-место, рестарт).
+- **Fallback-видео**: [`docs/demo-fallback.mp4`](../demo-fallback.mp4) (84 с, экран хоста, offline и рестарт).
+- **Видео ошибок/восстановления**: [`docs/test-errors.mp4`](../test-errors.mp4) (67 с: 404,
+  room_full, offline, F5, рестарт).
 - **Голосование за игру**: `POST /api/rooms/{code}/vote`, счётчик на карточке у хоста.
 - **Запись видео**: `make demo-video` и `make test-video`; оба файла записаны в `docs/`.
 
