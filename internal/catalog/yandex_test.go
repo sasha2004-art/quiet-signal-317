@@ -335,21 +335,25 @@ func TestCatalogRefreshSwapsGames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oldID := cat.Games()[0].ID
+	before := cat.Games()
+	oldID := before[0].ID
 	fresh := []Game{{ID: "fresh-1", Title: "Fresh", LaunchURL: "https://example.com/fresh"}}
 	cat.EnableSource(fakeSource{name: "fake", games: fresh})
 	if err := cat.Refresh(context.Background()); err != nil {
 		t.Fatalf("Refresh: %v", err)
 	}
 	games := cat.Games()
-	if len(games) != 1 || games[0].ID != "fresh-1" {
-		t.Fatalf("games = %+v", games)
+	if len(games) != len(before)+1 {
+		t.Fatalf("games = %d, want %d (live + seed)", len(games), len(before)+1)
+	}
+	if games[0].ID != "fresh-1" {
+		t.Fatalf("first game = %q, want fresh-1", games[0].ID)
 	}
 	if _, ok := cat.Get("fresh-1"); !ok {
 		t.Fatal("Get(fresh-1) not found")
 	}
-	// Старые ID остаются известными, чтобы активные комнаты могли дозапустить
-	// игру после refresh, даже если её нет в текущей витрине.
+	// Старые ID остаются известными и в витрине (seed), чтобы демо и активные
+	// комнаты не зависели от текущего состава live-ленты.
 	if _, ok := cat.Get(oldID); !ok {
 		t.Fatalf("old game %q should stay known for launch", oldID)
 	}
