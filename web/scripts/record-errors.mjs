@@ -14,7 +14,7 @@ const bin = process.env.ROOM_BIN || path.join(repo, "bin/room");
 const dbPath = process.env.DB_PATH || "/tmp/opencode/demo-errors.db";
 const port = process.env.PORT || "8080";
 const baseURL = `http://127.0.0.1:${port}`;
-const videoDir = path.join(repo, "web", "test-results", "demo-errors");
+const videoDir = process.env.VIDEO_DIR || "/tmp/opencode/demo-errors";
 const outFile = path.join(repo, "docs", "test-errors.mp4");
 
 // --- селекторы (поменяй после обновления UI) --------------------------------
@@ -39,6 +39,7 @@ function startServer() {
     env: {
       ...process.env,
       ADDR: `127.0.0.1:${port}`,
+      ALLOWED_ORIGINS: `http://127.0.0.1:${port},http://localhost:${port}`,
       DB_PATH: dbPath,
       CATALOG_SOURCE: "static",
       AUTH_ENABLED: "false",
@@ -81,6 +82,25 @@ async function hold(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+async function ensureDark(page) {
+  await page.waitForTimeout(800);
+  await page
+    .locator('[data-testid="name-input"], [data-testid="room-code"]')
+    .first()
+    .waitFor({ state: "visible", timeout: 5000 })
+    .catch(() => {});
+  const isDark = await page.evaluate(() =>
+    document.body.classList.contains("g-root_theme_dark")
+  );
+  if (isDark) return;
+  const toggle = page.getByTestId("theme-toggle");
+  await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  if (await toggle.isVisible().catch(() => false)) {
+    await toggle.click();
+    await page.waitForTimeout(300);
+  }
+}
+
 async function caption(page, text) {
   await page.evaluate((value) => {
     let el = document.getElementById("demo-caption");
@@ -110,10 +130,19 @@ async function caption(page, text) {
 }
 
 async function newRecordedPage(browser) {
+  const storageState = {
+    cookies: [],
+    origins: [
+      { origin: baseURL, localStorage: [{ name: "theme", value: "dark" }] },
+    ],
+  };
   const ctx = await browser.newContext({
     viewport: { width: 1280, height: 720 },
+    colorScheme: "dark",
+    storageState,
     recordVideo: { dir: videoDir, size: { width: 1280, height: 720 } },
   });
+  await ctx.addInitScript(() => window.localStorage.setItem("theme", "dark"));
   const page = await ctx.newPage();
   return { ctx, page, video: page.video() };
 }
@@ -136,6 +165,7 @@ async function joinRoom(page, code, name) {
 async function segment404(browser) {
   const { ctx, page, video } = await newRecordedPage(browser);
   await page.goto(`${baseURL}/?room=ZZZZZZZZ`);
+  await ensureDark(page);
   await page.getByTestId(sel.name).fill("Аня");
   await caption(page, "Ошибка 1: комнаты с таким кодом нет");
   await page.getByTestId(sel.join).click();
@@ -158,6 +188,7 @@ async function segmentRoomFull(browser) {
   await guestCtx.close();
 
   await page.goto(`${baseURL}/?room=${code}`);
+  await ensureDark(page);
   await page.getByTestId(sel.name).fill("Третий");
   await caption(page, "Ошибка 2: в комнате уже нет свободных мест");
   await page.getByTestId(sel.join).click();
@@ -175,6 +206,7 @@ async function segmentRecovery(browser) {
   const guest = await guestCtx.newPage();
 
   const code = await createRoom(page, "Аня");
+  await ensureDark(page);
   await joinRoom(guest, code, "Боря");
   await hold(1000);
   await caption(page, "Сценарий 3: обрыв связи, F5, lost-место и рестарт сервера");

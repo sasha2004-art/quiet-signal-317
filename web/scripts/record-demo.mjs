@@ -13,7 +13,7 @@ const bin = process.env.ROOM_BIN || path.join(repo, "bin/room");
 const dbPath = process.env.DB_PATH || "/tmp/opencode/demo-video.db";
 const port = process.env.PORT || "8080";
 const baseURL = `http://127.0.0.1:${port}`;
-const videoDir = path.join(repo, "web", "test-results", "demo-video");
+const videoDir = process.env.VIDEO_DIR || "/tmp/opencode/demo-video";
 const outFile = path.join(repo, "docs", "demo-fallback.mp4");
 
 let server = null;
@@ -23,6 +23,7 @@ function startServer() {
     env: {
       ...process.env,
       ADDR: `127.0.0.1:${port}`,
+      ALLOWED_ORIGINS: `http://127.0.0.1:${port},http://localhost:${port}`,
       DB_PATH: dbPath,
       CATALOG_SOURCE: "static",
       AUTH_ENABLED: "false",
@@ -92,6 +93,25 @@ async function hold(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+async function ensureDark(page) {
+  await page.waitForTimeout(800);
+  await page
+    .locator('[data-testid="name-input"], [data-testid="room-code"]')
+    .first()
+    .waitFor({ state: "visible", timeout: 5000 })
+    .catch(() => {});
+  const isDark = await page.evaluate(() =>
+    document.body.classList.contains("g-root_theme_dark")
+  );
+  if (isDark) return;
+  const toggle = page.getByTestId("theme-toggle");
+  await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  if (await toggle.isVisible().catch(() => false)) {
+    await toggle.click();
+    await page.waitForTimeout(300);
+  }
+}
+
 async function main() {
   await rm(videoDir, { recursive: true, force: true });
   await mkdir(videoDir, { recursive: true });
@@ -103,12 +123,23 @@ async function main() {
   await waitHealth();
 
   const browser = await chromium.launch();
+  const storageState = {
+    cookies: [],
+    origins: [
+      { origin: baseURL, localStorage: [{ name: "theme", value: "dark" }] },
+    ],
+  };
   const options = {
     viewport: { width: 1280, height: 720 },
+    colorScheme: "dark",
+    storageState,
     recordVideo: { dir: videoDir, size: { width: 1280, height: 720 } },
   };
   const hostCtx = await browser.newContext(options);
   const guestCtx = await browser.newContext(options);
+  const darkTheme = () => window.localStorage.setItem("theme", "dark");
+  await hostCtx.addInitScript(darkTheme);
+  await guestCtx.addInitScript(darkTheme);
   const host = await hostCtx.newPage();
   const guest = await guestCtx.newPage();
   host.on("popup", (p) => p.close().catch(() => {}));
@@ -123,6 +154,8 @@ async function main() {
   try {
     await host.goto(baseURL);
     await guest.goto(baseURL);
+    await ensureDark(host);
+    await ensureDark(guest);
     await Promise.all([
       caption(host, "1. Создаём комнату: имя и одна кнопка"),
       caption(guest, "1. Второй игрок откроет ссылку в другом окне"),

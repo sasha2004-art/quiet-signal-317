@@ -147,12 +147,14 @@ const hint = computed(() => {
   if (connection.value === "reconnecting") return "Переподключаемся…";
   if (room.value.participants.length < 2) return "Отправьте ссылку второму игроку";
   const online = room.value.participants.filter((p) => p.status === "connected");
-  if (online.length < 2) return "Ждём, пока игрок вернётся в сеть";
   if (!room.value.gameId) return isHost.value ? "Выберите игру" : "Хост выбирает игру";
   if (room.value.launch) return "Игра запущена";
   if (!allReady.value) {
     const waiting = online.find((p) => !p.ready);
     return waiting ? `Ждём ${waiting.name}` : "Не все готовы";
+  }
+  if (online.length < room.value.participants.length) {
+    return "Можно запустить без игрока без связи";
   }
   return isHost.value ? "Все готовы — запускайте" : "Ждём запуска от хоста";
 });

@@ -242,6 +242,12 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 	}
 	// Участники без связи не блокируют запуск: их неготовность не учитываем,
 	// иначе закрытая вкладка одного игрока останавливает всю комнату.
+	// Второй участник должен быть в составе, но может быть offline.
+	if len(r.participants) < 2 {
+		err := ErrNotAllReady
+		r.rejectLocked(pid, commandID, "launch", err)
+		return CommandResult{}, err
+	}
 	connected := 0
 	for _, item := range r.participants {
 		if item.Status != StatusConnected {
@@ -254,7 +260,7 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 			return CommandResult{}, err
 		}
 	}
-	if connected < 2 {
+	if connected == 0 {
 		err := ErrNotAllReady
 		r.rejectLocked(pid, commandID, "launch", err)
 		return CommandResult{}, err

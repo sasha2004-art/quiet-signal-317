@@ -143,11 +143,12 @@ export function useRoom(initial: Snapshot) {
   const connectedParticipants = computed(() =>
     room.value.participants.filter((p) => p.status === "connected")
   );
-  // Неготовность игроков без связи не учитываем: запуск возможен без них,
-  // но хотя бы двое должны быть в сети.
+  // Неготовность игроков без связи не учитываем: запуск возможен без них.
+  // Второй участник должен быть в комнате, но может быть offline.
   const allReady = computed(
     () =>
-      connectedParticipants.value.length >= 2 &&
+      room.value.participants.length >= 2 &&
+      connectedParticipants.value.length >= 1 &&
       connectedParticipants.value.every((p) => p.ready)
   );
   const canLaunch = computed(
@@ -156,7 +157,6 @@ export function useRoom(initial: Snapshot) {
 
   const launchReason = computed(() => {
     if (room.value.participants.length < 2) return "Ждём второго игрока";
-    if (connectedParticipants.value.length < 2) return "Ждём, пока игрок вернётся в сеть";
     if (!room.value.gameId) return "Выберите игру";
     if (!isHost.value) return "Запускает хост";
     if (!allReady.value) {
@@ -165,6 +165,9 @@ export function useRoom(initial: Snapshot) {
       return "Не все готовы";
     }
     if (busy.value) return "Отправляем…";
+    if (room.value.participants.some((p) => p.status === "lost")) {
+      return "Можно запустить без игрока без связи";
+    }
     return "Все готовы";
   });
 

@@ -425,6 +425,42 @@ test("игрок без связи не блокирует запуск и во�
   }
 });
 
+test("двое в комнате: хост запускает игру без игрока без связи", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await expect(host.page.locator('[data-testid^="participant-"]')).toHaveCount(2);
+
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+    await host.page.getByTestId("ready-btn").click();
+    await guest.page.getByTestId("ready-btn").click();
+
+    // Второй игрок пропал: хост остался единственным в сети.
+    await guest.context.setOffline(true);
+    const guestCard = host.page
+      .locator('[data-testid^="participant-"]')
+      .filter({ hasText: "Боря" });
+    await expect(guestCard).toHaveAttribute("aria-label", /Нет связи/, { timeout: 15_000 });
+    await expect(host.page.getByTestId("launch-btn")).toBeEnabled();
+
+    const popupPromise = host.page.waitForEvent("popup", { timeout: 5000 }).catch(() => null);
+    await host.page.getByTestId("launch-btn").click();
+    const popup = await popupPromise;
+    await popup?.close();
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+
+    // Вернувшийся игрок сразу попадает в оверлей вместе с остальными.
+    await guest.context.setOffline(false);
+    await expect(guest.page.getByTestId("game-overlay")).toBeVisible({ timeout: 15_000 });
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
 test("404 комнаты показывает понятную ошибку", async ({ browser }) => {
   const host = await newPage(browser);
   try {
