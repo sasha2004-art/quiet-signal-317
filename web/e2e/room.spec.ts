@@ -46,6 +46,10 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     const popup = await popupPromise;
     await popup?.close();
 
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    await host.page.getByTestId("game-overlay-close").click();
+    await expect(host.page.getByTestId("game-overlay")).toHaveCount(0);
+
     await expect(host.page.getByTestId("launched-banner")).toBeVisible();
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
 
@@ -74,6 +78,11 @@ test("смена игры после запуска сбрасывает launch"
     await host.page.getByTestId("launch-btn").click();
     const popup = await popupPromise;
     await popup?.close();
+
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    await host.page.getByTestId("game-overlay-close").click();
+    await expect(host.page.getByTestId("game-overlay")).toHaveCount(0);
+
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
 
     await host.page.getByTestId("game-card-battle-arena").click();

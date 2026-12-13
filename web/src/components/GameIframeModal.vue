@@ -21,7 +21,7 @@ function openExternal() {
 </script>
 
 <template>
-  <div class="metro-game-overlay">
+  <div class="metro-game-overlay" data-testid="game-overlay">
     <div class="metro-game-container">
       <header class="metro-game-header">
         <div class="game-info">
@@ -37,7 +37,7 @@ function openExternal() {
           <button type="button" class="metro-action-btn external" @click="openExternal">
             ↗️ В новой вкладке
           </button>
-          <button type="button" class="metro-action-btn close" @click="emit('close')">
+          <button type="button" class="metro-action-btn close" data-testid="game-overlay-close" @click="emit('close')">
             ✖ ВЫЙТИ ИЗ ИГРЫ
           </button>
         </div>
