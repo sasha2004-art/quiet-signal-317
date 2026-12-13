@@ -233,6 +233,7 @@ make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost,
 - скриншоты: [`home.png`](docs/design/home.png), [`room.png`](docs/design/room.png),
   [`v03-public.png`](docs/design/v03-public.png);
 - аудит и план под критерии жюри: [`docs/audit-and-jury-plan.md`](docs/audit-and-jury-plan.md);
+- спецификация для перегенерации фронтенда: [`docs/frontend-spec.md`](docs/frontend-spec.md);
 - проверка рестарта: [`scripts/verify-persistence.sh`](scripts/verify-persistence.sh);
 - прототип до переписывания: git-тег **`ui-prototype-20261212`**.
 

@@ -153,8 +153,12 @@
 
 ## 7. Каталог и ассеты
 
-- `internal/catalog/games.json` — официальные названия, описания, жанры и ссылки трёх игр
-  с `yandex.ru/games`; `coverUrl` — локальная копия официальной иконки.
-- Обложки: `web/public/covers/{battle-arena,dark-lands,knights-princesses}.jpg`.
+- `internal/catalog/games.json` — официальные названия, описания, жанры и ссылки 8 игр
+  с `yandex.ru/games`: 3 старых + 5 реальных сессионных, спарсенных с Яндекса;
+  `coverUrl` — локальная копия официальной обложки.
+- Обложки: `web/public/covers/{battle-arena,dark-lands,knights-princesses,<appID>}.jpg`
+  (официальные обложки Яндекс Игр, 464×261).
+- Живая витрина = live-топ (`YANDEX_CATALOG_MAX_GAMES`) + seed; спарсенные игры не
+  исчезают при смене ленты.
 - Fallback: если `coverUrl` пуст или картинка не загрузилась — SVG-тайл по `id` игры
   (`GameArtwork.vue`), карточка не ломается.
