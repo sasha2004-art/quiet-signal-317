@@ -102,7 +102,8 @@ flowchart LR
 | `POST` | `/api/rooms/{code}/vote` | `{ "gameId", "commandId" }` | `200 { "seq" }` | `400`, `403 not_member`, `429` |
 | `POST` | `/api/rooms/{code}/launch` | `{ "expectedVersion", "commandId" }` | `200 { "launchId", "gameUrl", "seq" }` | `403 forbidden_not_host`, `409 stale_version`, `409 not_all_ready`, `429` |
 | `POST` | `/api/rooms/{code}/leave` | `{ "commandId" }` | `204` | `401`, `404` |
-| `POST` | `/api/rooms/{code}/kick` | `{ "pid" }` | `204` | `403 forbidden_not_host`, `409 participant_connected` |
+| `POST` | `/api/rooms/{code}/kick` | `{ "pid" }` | `204` | `403 forbidden_not_host`, `409 cannot_kick_self` |
+| `POST` | `/api/rooms/{code}/transfer-host` | `{ "pid" }` | `204` | `403 forbidden_not_host`, `409 not_connected` |
 | `GET` | `/api/rooms/mine` | — | `200 { "rooms": [...] }` | — |
 | `GET` | `/api/rooms/{code}/log` | `?limit=100` | `200 { "events": [...] }` | `404` |
 | `GET` | `/api/catalog` | — | `200 { "games": [...] }` | — |

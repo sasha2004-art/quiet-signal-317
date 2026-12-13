@@ -49,6 +49,8 @@ func (a *API) writeRoomError(w http.ResponseWriter, r *http.Request, rm *room.Ro
 		status, code, message = http.StatusConflict, "too_many_rooms", "Слишком много постоянных комнат"
 	case errors.Is(err, room.ErrParticipantConnected):
 		status, code, message = http.StatusConflict, "participant_connected", "Участник ещё в сети"
+	case errors.Is(err, room.ErrCannotKickSelf):
+		status, code, message = http.StatusConflict, "cannot_kick_self", "Нельзя кикнуть самого себя"
 	default:
 		slog.Error("api.internal", "path", r.URL.Path, "err", err)
 	}

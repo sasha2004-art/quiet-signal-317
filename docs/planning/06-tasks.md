@@ -129,6 +129,7 @@
 | T6.3 | Персистентность входов: `users.avatar_url`, `sessions.expires_at`, store-адаптер в auth | `internal/auth/auth.go`, `internal/db/auth.go` | `go test ./internal/auth ./internal/db` |
 | T6.4 | Hardening аудита: deep-copy `GameTimes`, grace-период lost/host, idempotent `leave`, membership `/log`, SSRF allowlist, инвайты dismiss | `internal/room/*`, `internal/httpapi/*`, `web/**` | `go test -race ./...`, `pnpm --dir web build`, e2e 6 |
 | T6.5 | Доказательства и docs: `verify-persistence.sh`, README (версии/env/сброс/измерения), demo по критериям | `scripts/`, `README.md`, `docs/demo.md` | скрипты печатают `RESULT: ...=1`; жюри повторяет по demo |
+| T6.6 | Модерация хоста: кик connected/lost (с `participant_left` и закрытием SSE), явная передача роли `transfer-host` | `internal/room/room.go`, `internal/httpapi/rooms.go`, `web/**` | `go test -race ./internal/room ./internal/httpapi`; e2e: кик, передача роли, освобождение lost |
 
 ---
 

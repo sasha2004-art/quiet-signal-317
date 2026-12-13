@@ -17,4 +17,6 @@ var (
 	ErrTooManyRooms = errors.New("too many persistent rooms")
 	// ErrParticipantConnected — нельзя освободить место участника, который в сети.
 	ErrParticipantConnected = errors.New("participant is connected")
+	// ErrCannotKickSelf — хост не может кикнуть самого себя.
+	ErrCannotKickSelf = errors.New("cannot kick the host")
 )

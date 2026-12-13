@@ -199,7 +199,37 @@ func (a *API) kickParticipant(w http.ResponseWriter, r *http.Request) {
 		a.writeRoomError(w, r, nil, pid, err)
 		return
 	}
-	if err := rm.KickLost(pid, req.PID); err != nil {
+	if err := rm.Kick(pid, req.PID); err != nil {
+		a.writeRoomError(w, r, rm, pid, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// transferHostHandler передаёт роль хоста участнику из тела запроса.
+func (a *API) transferHostHandler(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		PID string `json:"pid"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
+		return
+	}
+	pid, ok := a.readPID(r)
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
+		return
+	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
+	rm, err := a.mgr.Get(r.PathValue("code"))
+	if err != nil {
+		a.writeRoomError(w, r, nil, pid, err)
+		return
+	}
+	if err := rm.TransferHost(pid, req.PID); err != nil {
 		a.writeRoomError(w, r, rm, pid, err)
 		return
 	}

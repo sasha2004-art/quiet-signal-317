@@ -15,11 +15,11 @@ const props = defineProps<{
   roomCode: string;
   isSelf: boolean;
   isHost: boolean;
-  canRemove?: boolean;
+  canModerate?: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: "remove"): void;
+  (e: "moderate"): void;
 }>();
 
 const statusLabel = computed(() => {
@@ -105,13 +105,15 @@ watch(
     </GFlex>
 
     <GButton
-      v-if="canRemove"
-      view="flat-danger"
+      v-if="canModerate"
+      view="flat"
       size="s"
-      :title="`Освободить место ${participant.name}`"
-      @click="emit('remove')"
+      data-testid="player-actions"
+      :title="`Действия: ${participant.name}`"
+      :aria-label="`Действия: ${participant.name}`"
+      @click="emit('moderate')"
     >
-      Освободить
+      <GIcon name="bars" :size="14" />
     </GButton>
   </GFlex>
 </template>

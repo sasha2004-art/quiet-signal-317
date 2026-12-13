@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import type { Snapshot } from "../api/types";
+import type { Participant, Snapshot } from "../api/types";
 import { useRoom } from "../composables/useRoom";
 import { useAuth } from "../composables/useAuth";
 import { useGameTimer } from "../composables/useGameTimer";
@@ -23,6 +23,7 @@ import GButton from "../components/gravity/GButton.vue";
 import GDrawer from "../components/gravity/GDrawer.vue";
 import GIcon from "../components/gravity/GIcon.vue";
 import GLabel from "../components/gravity/GLabel.vue";
+import GModal from "../components/gravity/GModal.vue";
 import GText from "../components/gravity/GText.vue";
 
 const props = defineProps<{
@@ -30,7 +31,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  leave: [];
+  leave: [message?: string];
 }>();
 
 const {
@@ -47,6 +48,7 @@ const {
   recoveryMs,
   error,
   busy,
+  kicked,
   log,
   chatMessages,
   autoGameUrl,
@@ -59,6 +61,7 @@ const {
   sendChat,
   setInGame,
   kickParticipant,
+  transferHost,
   addGame,
   leave,
 } = useRoom(props.initial);
@@ -110,6 +113,10 @@ watch(
     showToast(next === you.value.pid ? "Вы стали хостом" : `Хост: ${name}`);
   }
 );
+
+watch(kicked, (removed) => {
+  if (removed) emit("leave", "Вас удалили из комнаты");
+});
 
 watch(isSelfInGame, (active) => {
   if (!active) overlayPaused.value = false;
@@ -227,11 +234,26 @@ async function handleExitGame() {
   await setInGame(false);
 }
 
-async function handleRemoveLost(pid: string) {
-  const player = room.value.participants.find((p) => p.pid === pid);
-  if (!player) return;
-  await kickParticipant(pid);
-  showToast(`${player.name}: место освобождено`);
+const moderationTarget = ref<Participant | null>(null);
+
+function openModeration(player: Participant) {
+  moderationTarget.value = player;
+}
+
+async function handleKick() {
+  const target = moderationTarget.value;
+  if (!target) return;
+  moderationTarget.value = null;
+  await kickParticipant(target.pid);
+  showToast(`${target.name}: удалён из комнаты`);
+}
+
+async function handleTransferHost() {
+  const target = moderationTarget.value;
+  if (!target) return;
+  moderationTarget.value = null;
+  await transferHost(target.pid);
+  showToast(`Хост: ${target.name}`);
 }
 
 function handleInvited(user: string) {
@@ -440,8 +462,8 @@ onBeforeUnmount(() => {
                 :room-code="room.code"
                 :is-self="p.pid === you.pid"
                 :is-host="p.pid === room.hostPid"
-                :can-remove="isHost && p.status === 'lost' && p.pid !== you.pid"
-                @remove="handleRemoveLost(p.pid)"
+                :can-moderate="isHost && p.pid !== you.pid"
+                @moderate="openModeration(p)"
               />
 
               <span
@@ -577,6 +599,38 @@ onBeforeUnmount(() => {
       @add="handleAddGame"
       @close="addGameModalOpen = false"
     />
+
+    <GModal
+      :open="!!moderationTarget"
+      caption="Модерация участника"
+      max-width="s"
+      @close="moderationTarget = null"
+    >
+      <GFlex direction="column" gap="spacing-3">
+        <GText variant="body-2" color="secondary">
+          {{ moderationTarget?.name }}
+        </GText>
+        <GButton
+          view="action"
+          size="l"
+          width="max"
+          data-testid="moderate-transfer"
+          :disabled="moderationTarget?.status !== 'connected'"
+          @click="handleTransferHost"
+        >
+          Передать хост
+        </GButton>
+        <GButton
+          view="outlined-danger"
+          size="l"
+          width="max"
+          data-testid="moderate-kick"
+          @click="handleKick"
+        >
+          Кикнуть из комнаты
+        </GButton>
+      </GFlex>
+    </GModal>
 
     <div v-if="error" class="room-error" role="alert">
       <GAlert theme="danger" view="filled" corners="rounded" :message="error" />
