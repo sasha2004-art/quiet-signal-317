@@ -67,17 +67,17 @@ type Room struct {
 	launch           *Launch
 	launchVersion    int64
 	isPersistent     bool
-	createdAt       time.Time
-	lastActivity    time.Time
-	participants    []*Participant
-	byPID           map[string]*Participant
+	createdAt        time.Time
+	lastActivity     time.Time
+	participants     []*Participant
+	byPID            map[string]*Participant
 	historyGameTimes map[string]map[string]int64
-	chatMessages    []ChatMessage
-	seq             int64
-	events          []Event
-	subs            map[string][]chan Event
-	maxParticipants int
-	now             func() time.Time
+	chatMessages     []ChatMessage
+	seq              int64
+	events           []Event
+	subs             map[string][]chan Event
+	maxParticipants  int
+	now              func() time.Time
 }
 
 func newRoom(code, hostPID, hostName string, maxParticipants int, isPersistent bool, now func() time.Time) *Room {
@@ -166,7 +166,6 @@ func (r *Room) BroadcastCatalogUpdated(actorPID string, games any) {
 		"games": games,
 	}, true)
 }
-
 
 func (r *Room) Join(pid, rawName string) (State, error) {
 	name, err := SanitizeName(rawName)

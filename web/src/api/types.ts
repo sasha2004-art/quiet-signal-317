@@ -1,4 +1,4 @@
-export type ParticipantStatus = "connected" | "lost" | "in_other_room";
+export type ParticipantStatus = "connected" | "lost";
 
 export interface Launch {
   launchId: string;
@@ -60,7 +60,7 @@ export interface Room {
   launch: Launch | null;
   createdAt: string;
   participants: Participant[];
-  chatMessages?: ChatMessage[];
+  chatMessages: ChatMessage[];
   seq: number;
 }
 

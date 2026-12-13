@@ -362,4 +362,3 @@ func (r *Room) InviteUser(fromPid, toUsername string) (CommandResult, error) {
 
 	return CommandResult{Seq: ev.Seq, Version: r.version}, nil
 }
-

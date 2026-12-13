@@ -21,7 +21,6 @@ const status = computed(() => {
 const statusLabel = computed(() => {
   if (props.participant.status === "lost") return "НЕТ СВЯЗИ";
   if (props.participant.inGame) return "🎮 В ИГРЕ";
-  if (props.participant.username && props.participant.status === "in_other_room") return "В ДРУГОЙ КОМНАТЕ";
   return props.participant.ready ? "ГОТОВ" : "В СЕТИ";
 });
 

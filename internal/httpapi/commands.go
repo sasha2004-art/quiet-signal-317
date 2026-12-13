@@ -271,6 +271,3 @@ func (a *API) inviteUser(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{"seq": res.Seq, "version": res.Version})
 }
-
-
-

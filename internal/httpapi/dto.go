@@ -47,22 +47,15 @@ type loginReq struct {
 }
 
 type userDTO struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Name     string `json:"name"`
-	Status   string `json:"status,omitempty"`
+	ID        string `json:"id"`
+	Username  string `json:"username"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"createdAt"`
+	Status    string `json:"status,omitempty"`
 }
 
 type chatReq struct {
 	Text string `json:"text"`
-}
-
-type chatMessageDTO struct {
-	ID         string `json:"id"`
-	PID        string `json:"pid"`
-	SenderName string `json:"senderName"`
-	Text       string `json:"text"`
-	TS         string `json:"ts"`
 }
 
 type inviteReq struct {
@@ -77,4 +70,3 @@ type inviteDTO struct {
 	ToUsername string `json:"toUsername"`
 	CreatedAt  string `json:"createdAt"`
 }
-

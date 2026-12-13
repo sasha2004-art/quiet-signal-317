@@ -10,6 +10,15 @@ import (
 
 const sessionCookieName = "session_token"
 
+func toUserDTO(u *auth.User) userDTO {
+	return userDTO{
+		ID:        u.ID,
+		Username:  u.Username,
+		Name:      u.Name,
+		CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
+	}
+}
+
 func (a *API) registerHandler(w http.ResponseWriter, r *http.Request) {
 	var req registerReq
 	if err := decodeJSON(w, r, &req); err != nil {
@@ -37,11 +46,7 @@ func (a *API) registerHandler(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   86400 * 30,
 	})
 
-	writeJSON(w, http.StatusCreated, userDTO{
-		ID:       u.ID,
-		Username: u.Username,
-		Name:     u.Name,
-	})
+	writeJSON(w, http.StatusCreated, toUserDTO(u))
 }
 
 func (a *API) loginHandler(w http.ResponseWriter, r *http.Request) {
@@ -67,11 +72,7 @@ func (a *API) loginHandler(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   86400 * 30,
 	})
 
-	writeJSON(w, http.StatusOK, userDTO{
-		ID:       u.ID,
-		Username: u.Username,
-		Name:     u.Name,
-	})
+	writeJSON(w, http.StatusOK, toUserDTO(u))
 }
 
 func (a *API) meHandler(w http.ResponseWriter, r *http.Request) {
@@ -87,11 +88,7 @@ func (a *API) meHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, userDTO{
-		ID:       u.ID,
-		Username: u.Username,
-		Name:     u.Name,
-	})
+	writeJSON(w, http.StatusOK, toUserDTO(u))
 }
 
 func (a *API) logoutHandler(w http.ResponseWriter, _ *http.Request) {
@@ -115,12 +112,9 @@ func (a *API) listUsersHandler(w http.ResponseWriter, r *http.Request) {
 		if a.mgr.IsUserBusyInOtherRoom(u.Username, roomCode) {
 			status = "in_other_room"
 		}
-		dtos = append(dtos, userDTO{
-			ID:       u.ID,
-			Username: u.Username,
-			Name:     u.Name,
-			Status:   status,
-		})
+		dto := toUserDTO(u)
+		dto.Status = status
+		dtos = append(dtos, dto)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"users": dtos})
 }
@@ -143,5 +137,3 @@ func (a *API) getPendingInvitesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"invites": invites})
 }
-
-

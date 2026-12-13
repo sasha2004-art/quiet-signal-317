@@ -161,8 +161,6 @@ func (a *API) addGameHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, g)
 }
 
-
-
 func (a *API) rateLimited(w http.ResponseWriter) {
 	w.Header().Set("Retry-After", "1")
 	writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "Слишком много команд", nil, nil)
