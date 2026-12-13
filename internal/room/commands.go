@@ -240,17 +240,24 @@ func (r *Room) LaunchGame(pid, commandID string, expectedVersion int64, gameURL 
 		p.commands.put(commandID, res)
 		return res, nil
 	}
-	if len(r.participants) < 2 {
-		err := ErrNotAllReady
-		r.rejectLocked(pid, commandID, "launch", err)
-		return CommandResult{}, err
-	}
+	// Участники без связи не блокируют запуск: их неготовность не учитываем,
+	// иначе закрытая вкладка одного игрока останавливает всю комнату.
+	connected := 0
 	for _, item := range r.participants {
-		if item.Status != StatusConnected || !item.Ready {
+		if item.Status != StatusConnected {
+			continue
+		}
+		connected++
+		if !item.Ready {
 			err := ErrNotAllReady
 			r.rejectLocked(pid, commandID, "launch", err)
 			return CommandResult{}, err
 		}
+	}
+	if connected < 2 {
+		err := ErrNotAllReady
+		r.rejectLocked(pid, commandID, "launch", err)
+		return CommandResult{}, err
 	}
 
 	launchID, err := newLaunchID()

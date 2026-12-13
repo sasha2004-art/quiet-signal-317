@@ -226,6 +226,17 @@ func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 			r.version++
 			r.appendEventLocked(EventParticipantJoined, pid, map[string]any{"participant": *p}, true)
 		}
+		// Повторный вход (в том числе после перезагрузки) во время игры
+		// возвращает игрока в оверлей.
+		if r.launch != nil && !p.InGame {
+			p.InGame = true
+			r.appendEventLocked(EventGameEntered, pid, map[string]any{
+				"pid":      pid,
+				"name":     p.Name,
+				"inGame":   true,
+				"gameTime": p.GameTime,
+			}, true)
+		}
 		if r.hostPID == "" || r.byPID[r.hostPID] == nil {
 			r.transferHostLocked()
 		}
@@ -251,6 +262,7 @@ func (r *Room) JoinWithAvatar(pid, rawName, avatarURL string) (State, error) {
 		Status:    StatusConnected,
 		JoinedAt:  now,
 		lastSeen:  now,
+		InGame:    r.launch != nil,
 		GameTimes: gt,
 		GameTime:  gt[r.gameID],
 		commands:  newCommandLRU(commandCacheSize),

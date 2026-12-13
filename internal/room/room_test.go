@@ -516,6 +516,138 @@ func TestAvatarsInSnapshotAndUpdate(t *testing.T) {
 	}
 }
 
+func TestLaunchIgnoresLostParticipants(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Join("p3", "Вера"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ChangeGame("p1", "g1", "dark-lands", r.Snapshot().Version); err != nil {
+		t.Fatal(err)
+	}
+
+	// Боря закрыл вкладку: его готовность больше не блокирует запуск.
+	r.mu.Lock()
+	r.byPID["p2"].Status = StatusLost
+	r.byPID["p2"].Ready = false
+	r.mu.Unlock()
+
+	for _, pid := range []string{"p1", "p3"} {
+		if _, err := r.SetReady(pid, "ready-"+pid, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := r.LaunchGame("p1", "launch-1", r.Snapshot().Version, "https://example.test/game")
+	if err != nil {
+		t.Fatalf("launch without lost participant: %v", err)
+	}
+	if launch, ok := res.Data.(Launch); !ok || launch.LaunchID == "" {
+		t.Fatalf("bad launch result: %#v", res.Data)
+	}
+
+	state := r.Snapshot()
+	if len(state.Participants) != 3 {
+		t.Fatalf("participants = %d, want 3", len(state.Participants))
+	}
+	for _, p := range state.Participants {
+		if p.PID == "p2" {
+			if p.InGame {
+				t.Fatal("offline participant must not enter game on launch")
+			}
+			continue
+		}
+		if !p.InGame {
+			t.Fatalf("connected participant %s inGame = false", p.PID)
+		}
+	}
+
+	// Возврат во время игры: снапшот сразу содержит inGame и приходит game_entered.
+	state, _, _, ch, cancel, err := r.Subscribe("p2", state.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	if !participantInGame(state, "p2") {
+		t.Fatal("reconnected participant must be in game")
+	}
+
+	seenEntered := false
+	for i := 0; i < 2; i++ {
+		select {
+		case ev := <-ch:
+			if ev.Type == EventGameEntered {
+				seenEntered = true
+			}
+		case <-time.After(time.Second):
+			t.Fatal("timeout waiting for reconnect events")
+		}
+	}
+	if !seenEntered {
+		t.Fatal("game_entered event not broadcast on reconnect")
+	}
+}
+
+func TestLaunchNeedsTwoConnectedPlayers(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ChangeGame("p1", "g1", "dark-lands", r.Snapshot().Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.SetReady("p1", "r1", true); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Lock()
+	r.byPID["p2"].Status = StatusLost
+	r.byPID["p2"].Ready = false
+	r.mu.Unlock()
+
+	if _, err := r.LaunchGame("p1", "l1", r.Snapshot().Version, "https://example.test/game"); !errors.Is(err, ErrNotAllReady) {
+		t.Fatalf("launch with one connected player = %v, want ErrNotAllReady", err)
+	}
+}
+
+func TestJoinDuringLaunchStartsInGame(t *testing.T) {
+	t.Parallel()
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ChangeGame("p1", "g1", "dark-lands", r.Snapshot().Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []string{"p1", "p2"} {
+		if _, err := r.SetReady(pid, "ready-"+pid, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.LaunchGame("p1", "l1", r.Snapshot().Version, "https://example.test/game"); err != nil {
+		t.Fatal(err)
+	}
+
+	state, err := r.Join("p3", "Вера")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !participantInGame(state, "p3") {
+		t.Fatal("participant joined during launch must be in game")
+	}
+}
+
+func participantInGame(state State, pid string) bool {
+	for _, p := range state.Participants {
+		if p.PID == pid {
+			return p.InGame
+		}
+	}
+	return false
+}
+
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

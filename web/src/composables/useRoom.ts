@@ -139,10 +139,15 @@ export function useRoom(initial: Snapshot) {
   const readyCount = computed(
     () => room.value.participants.filter((p) => p.status === "connected" && p.ready).length
   );
+  const connectedParticipants = computed(() =>
+    room.value.participants.filter((p) => p.status === "connected")
+  );
+  // Неготовность игроков без связи не учитываем: запуск возможен без них,
+  // но хотя бы двое должны быть в сети.
   const allReady = computed(
     () =>
-      room.value.participants.length >= 2 &&
-      room.value.participants.every((p) => p.status === "connected" && p.ready)
+      connectedParticipants.value.length >= 2 &&
+      connectedParticipants.value.every((p) => p.ready)
   );
   const canLaunch = computed(
     () => isHost.value && !!room.value.gameId && allReady.value && !busy.value
@@ -150,11 +155,11 @@ export function useRoom(initial: Snapshot) {
 
   const launchReason = computed(() => {
     if (room.value.participants.length < 2) return "Ждём второго игрока";
+    if (connectedParticipants.value.length < 2) return "Ждём, пока игрок вернётся в сеть";
     if (!room.value.gameId) return "Выберите игру";
     if (!isHost.value) return "Запускает хост";
     if (!allReady.value) {
-      const waiting = room.value.participants.filter((p) => p.status !== "connected" || !p.ready);
-      const first = waiting[0];
+      const first = connectedParticipants.value.find((p) => !p.ready);
       if (first) return `Ждём ${first.name}`;
       return "Не все готовы";
     }
@@ -256,7 +261,6 @@ export function useRoom(initial: Snapshot) {
           p.status = status.status;
           if (status.status === "lost") {
             p.ready = false;
-            p.inGame = false;
           }
         }
         pushLog(
