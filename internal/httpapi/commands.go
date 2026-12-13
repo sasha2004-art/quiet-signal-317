@@ -204,7 +204,9 @@ func (a *API) updateGameTime(w http.ResponseWriter, r *http.Request) {
 	if state := rm.Snapshot(); state.GameID != nil {
 		for _, p := range state.Participants {
 			if p.PID == pid && p.GameTimes != nil {
-				_ = a.auth.Store().SaveUserGameTime(pid, *state.GameID, p.GameTimes[*state.GameID])
+				if a.store != nil {
+					_ = a.store.SaveUserGameTime(pid, *state.GameID, p.GameTimes[*state.GameID])
+				}
 			}
 		}
 	}
@@ -258,7 +260,9 @@ func (a *API) inviteUser(w http.ResponseWriter, r *http.Request) {
 		Status:     "pending",
 		CreatedAt:  time.Now(),
 	}
-	_ = a.auth.Store().SaveInvite(inv)
+	if a.store != nil {
+		_ = a.store.SaveInvite(inv)
+	}
 
 	invJSON, _ := json.Marshal(map[string]any{
 		"inviteId":   inv.ID,

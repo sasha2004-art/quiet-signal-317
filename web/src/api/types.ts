@@ -6,9 +6,22 @@ export interface Launch {
   gameUrl?: string;
 }
 
+export interface Account {
+  login?: string;
+  displayName: string;
+  avatarUrl?: string;
+}
+
+export interface Me {
+  enabled: boolean;
+  authenticated: boolean;
+  account?: Account;
+}
+
 export interface Participant {
   pid: string;
   name: string;
+  avatarUrl?: string;
   ready: boolean;
   status: ParticipantStatus;
   joinedAt: string;
@@ -66,11 +79,10 @@ export interface Room {
 
 export interface Snapshot {
   room: Room;
-  you: { pid: string };
+  you: { pid: string; account?: Account };
   games: Game[];
   seq: number;
 }
-
 export type EventType =
   | "snapshot"
   | "room_created"

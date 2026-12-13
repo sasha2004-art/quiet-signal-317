@@ -1,4 +1,4 @@
-import type { Game, Snapshot, User } from "./types";
+import type { Game, Invite, Me, Snapshot, User } from "./types";
 
 export interface ApiErrorBody {
   code: string;
@@ -60,24 +60,20 @@ export function newCommandId(): string {
 }
 
 export const api = {
-  // Auth
-  register(username: string, password: string, name: string) {
-    return post<User>("/api/auth/register", { username, password, name });
+  // Auth (Яндекс ID)
+  me() {
+    return request<Me>("/api/me");
   },
-  login(username: string, password: string) {
-    return post<User>("/api/auth/login", { username, password });
+  logout() {
+    return post<void>("/api/auth/logout", {});
   },
-  getMe() {
-    return request<User>("/api/auth/me");
-  },
+
+  // Users & invites
   listUsers(roomCode?: string) {
     return request<{ users: User[] }>(`/api/users${roomCode ? `?roomCode=${encodeURIComponent(roomCode)}` : ""}`);
   },
   getPendingInvites() {
-    return request<{ invites: any[] }>("/api/invites/pending");
-  },
-  logout() {
-    return post<void>("/api/auth/logout");
+    return request<{ invites: Invite[] }>("/api/invites/pending");
   },
 
   // Catalog

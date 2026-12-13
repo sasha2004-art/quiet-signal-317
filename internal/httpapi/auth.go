@@ -2,135 +2,250 @@ package httpapi
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 )
 
-const sessionCookieName = "session_token"
+const (
+	sessionCookie = "sid"
+	stateCookie   = "oauth_state"
+)
 
-func toUserDTO(u *auth.User) userDTO {
-	return userDTO{
-		ID:        u.ID,
-		Username:  u.Username,
-		Name:      u.Name,
-		CreatedAt: u.CreatedAt.UTC().Format(time.RFC3339),
-	}
+type meResponse struct {
+	Enabled       bool        `json:"enabled"`
+	Authenticated bool        `json:"authenticated"`
+	Account       *accountDTO `json:"account,omitempty"`
 }
 
-func (a *API) registerHandler(w http.ResponseWriter, r *http.Request) {
-	var req registerReq
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
+func (a *API) authStart(w http.ResponseWriter, r *http.Request) {
+	if a.auth == nil {
+		writeAPIError(w, http.StatusNotFound, "auth_disabled", "Вход через Яндекс ID выключен", nil, nil)
 		return
 	}
-
-	u, token, err := a.auth.Register(req.Username, req.Password, req.Name)
+	returnTo := safeReturnTo(r.URL.Query().Get("returnTo"))
+	redirect, err := a.auth.Begin(returnTo)
 	if err != nil {
-		if errors.Is(err, auth.ErrUserExists) {
-			writeAPIError(w, http.StatusConflict, "user_exists", err.Error(), nil, nil)
-			return
-		}
-		writeAPIError(w, http.StatusBadRequest, "bad_request", err.Error(), nil, nil)
+		slog.Error("auth.begin", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "internal", "Не удалось начать вход", nil, nil)
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   a.cfg.CookieSecure,
-		MaxAge:   86400 * 30,
-	})
-
-	writeJSON(w, http.StatusCreated, toUserDTO(u))
-}
-
-func (a *API) loginHandler(w http.ResponseWriter, r *http.Request) {
-	var req loginReq
-	if err := decodeJSON(w, r, &req); err != nil {
-		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
-		return
-	}
-
-	u, token, err := a.auth.Login(req.Username, req.Password)
+	state, err := stateFromRedirect(redirect)
 	if err != nil {
-		writeAPIError(w, http.StatusUnauthorized, "invalid_credentials", "Неверный логин или пароль", nil, nil)
+		slog.Error("auth.begin", "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "internal", "Не удалось начать вход", nil, nil)
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-		Secure:   a.cfg.CookieSecure,
-		MaxAge:   86400 * 30,
-	})
-
-	writeJSON(w, http.StatusOK, toUserDTO(u))
+	a.setStateCookie(w, state)
+	http.Redirect(w, r, redirect, http.StatusFound)
 }
 
-func (a *API) meHandler(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || c.Value == "" {
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Не авторизован", nil, nil)
+func (a *API) authCallback(w http.ResponseWriter, r *http.Request) {
+	if a.auth == nil {
+		writeAPIError(w, http.StatusNotFound, "auth_disabled", "Вход через Яндекс ID выключен", nil, nil)
 		return
 	}
+	if oauthErr := r.URL.Query().Get("error"); oauthErr != "" {
+		slog.Warn("auth.callback", "oauth_error", oauthErr)
+		a.clearStateCookie(w)
+		http.Redirect(w, r, "/?auth=denied", http.StatusFound)
+		return
+	}
+	code := r.URL.Query().Get("code")
+	state := r.URL.Query().Get("state")
+	if code == "" || state == "" {
+		a.clearStateCookie(w)
+		http.Redirect(w, r, "/?auth=error", http.StatusFound)
+		return
+	}
+	// state должен совпасть с cookie, иначе это login CSRF.
+	stateCookieValue, err := r.Cookie(stateCookie)
+	if err != nil || stateCookieValue.Value != state {
+		slog.Warn("auth.callback", "err", "state cookie mismatch")
+		a.clearStateCookie(w)
+		http.Redirect(w, r, "/?auth=error", http.StatusFound)
+		return
+	}
+	a.clearStateCookie(w)
 
-	u, ok := a.auth.GetByToken(c.Value)
+	session, _, returnTo, err := a.auth.Finish(r.Context(), code, state)
+	if err != nil {
+		slog.Warn("auth.callback", "err", err)
+		http.Redirect(w, r, "/?auth=error", http.StatusFound)
+		return
+	}
+	a.setSessionCookie(w, session)
+	http.Redirect(w, r, safeReturnTo(returnTo), http.StatusFound)
+}
+
+func (a *API) me(w http.ResponseWriter, r *http.Request) {
+	if a.auth == nil {
+		writeJSON(w, http.StatusOK, meResponse{Enabled: false})
+		return
+	}
+	account, ok := a.account(r)
 	if !ok {
-		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Сессия недействительна", nil, nil)
+		writeJSON(w, http.StatusOK, meResponse{Enabled: true})
 		return
 	}
-
-	writeJSON(w, http.StatusOK, toUserDTO(u))
+	writeJSON(w, http.StatusOK, meResponse{
+		Enabled:       true,
+		Authenticated: true,
+		Account: &accountDTO{
+			Login:       account.Login,
+			DisplayName: account.Name,
+			AvatarURL:   account.AvatarURL,
+		},
+	})
 }
 
-func (a *API) logoutHandler(w http.ResponseWriter, _ *http.Request) {
+func (a *API) logout(w http.ResponseWriter, r *http.Request) {
+	if a.auth == nil {
+		writeAPIError(w, http.StatusNotFound, "auth_disabled", "Вход через Яндекс ID выключен", nil, nil)
+		return
+	}
+	if id, ok := a.readSessionID(r); ok {
+		a.auth.Logout(id)
+	}
+	a.clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) account(r *http.Request) (auth.Account, bool) {
+	if a.auth == nil {
+		return auth.Account{}, false
+	}
+	id, ok := a.readSessionID(r)
+	if !ok {
+		return auth.Account{}, false
+	}
+	return a.auth.AccountBySession(id)
+}
+
+func (a *API) readSessionID(r *http.Request) (string, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || !validPID(c.Value) {
+		return "", false
+	}
+	return c.Value, true
+}
+
+func (a *API) setSessionCookie(w http.ResponseWriter, session auth.Session) {
+	ttl := a.auth.SessionTTL()
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
+		Name:     sessionCookie,
+		Value:    session.ID,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   a.cfg.CookieSecure,
+		MaxAge:   int(ttl / time.Second),
+		Expires:  session.ExpiresAt,
+	})
+}
+
+func (a *API) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookie,
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Expires:  time.Unix(0, 0),
+		Secure:   a.cfg.CookieSecure,
+		MaxAge:   -1,
+		Expires:  time.Unix(1, 0),
 	})
-	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) setStateCookie(w http.ResponseWriter, state string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     stateCookie,
+		Value:    state,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   a.cfg.CookieSecure,
+		MaxAge:   int(a.auth.PendingTTL() / time.Second),
+	})
+}
+
+func (a *API) clearStateCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     stateCookie,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   a.cfg.CookieSecure,
+		MaxAge:   -1,
+		Expires:  time.Unix(1, 0),
+	})
+}
+
+func stateFromRedirect(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", err
+	}
+	state := u.Query().Get("state")
+	if state == "" {
+		return "", errors.New("oauth redirect without state")
+	}
+	return state, nil
+}
+
+// safeReturnTo пропускает только относительные пути внутри приложения.
+func safeReturnTo(raw string) string {
+	if raw == "" {
+		return "/"
+	}
+	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.ContainsAny(raw, "\\\r\n") {
+		return "/"
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.IsAbs() || u.Host != "" {
+		return "/"
+	}
+	return u.String()
 }
 
 func (a *API) listUsersHandler(w http.ResponseWriter, r *http.Request) {
-	users := a.auth.ListUsers()
-	dtos := make([]userDTO, 0, len(users))
+	if a.auth == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"users": []userDTO{}})
+		return
+	}
 	roomCode := r.URL.Query().Get("roomCode")
-	for _, u := range users {
+	dtos := make([]userDTO, 0)
+	for _, account := range a.auth.Accounts() {
+		if account.Login == "" {
+			continue
+		}
 		status := "available"
-		if a.mgr.IsUserBusyInOtherRoom(u.Username, roomCode) {
+		if a.mgr.IsUserBusyInOtherRoom(account.Login, roomCode) {
 			status = "in_other_room"
 		}
-		dto := toUserDTO(u)
-		dto.Status = status
-		dtos = append(dtos, dto)
+		dtos = append(dtos, userDTO{
+			ID:        account.ID,
+			Username:  account.Login,
+			Name:      account.Name,
+			CreatedAt: account.CreatedAt.UTC().Format(time.RFC3339),
+			Status:    status,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"users": dtos})
 }
 
 func (a *API) getPendingInvitesHandler(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(sessionCookieName)
-	if err != nil || c.Value == "" {
+	account, ok := a.account(r)
+	if !ok || a.store == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"invites": []any{}})
 		return
 	}
-	u, ok := a.auth.GetByToken(c.Value)
-	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"invites": []any{}})
-		return
-	}
-	invites, err := a.auth.Store().GetPendingInvites(u.Username)
+	invites, err := a.store.GetPendingInvites(account.Login)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"invites": []any{}})
 		return

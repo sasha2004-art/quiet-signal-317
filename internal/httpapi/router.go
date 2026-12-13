@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"runtime/debug"
 
-	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
 	"github.com/sasha2004-art/quiet-signal-317/internal/db"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
@@ -23,14 +22,13 @@ func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler
 			}
 		}
 	}
-	authSvc := auth.New(store)
-	api := NewAPI(mgr, cat, authSvc, cfg)
+	api := NewAPI(mgr, cat, store, cfg)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/auth/register", api.registerHandler)
-	mux.HandleFunc("POST /api/auth/login", api.loginHandler)
-	mux.HandleFunc("GET /api/auth/me", api.meHandler)
-	mux.HandleFunc("POST /api/auth/logout", api.logoutHandler)
+	mux.HandleFunc("GET /api/auth/yandex", api.authStart)
+	mux.HandleFunc("GET /api/auth/yandex/callback", api.authCallback)
+	mux.HandleFunc("GET /api/me", api.me)
+	mux.HandleFunc("POST /api/auth/logout", api.logout)
 	mux.HandleFunc("GET /api/users", api.listUsersHandler)
 	mux.HandleFunc("GET /api/invites/pending", api.getPendingInvitesHandler)
 	mux.HandleFunc("GET /api/user/events", api.streamUserEvents)

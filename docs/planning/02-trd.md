@@ -103,6 +103,10 @@ flowchart LR
 | `POST` | `/api/rooms/{code}/leave` | `{ "commandId" }` | `204` | `401`, `404` |
 | `GET` | `/api/rooms/{code}/log` | `?limit=100` | `200 { "events": [...] }` | `404` |
 | `GET` | `/api/catalog` | — | `200 { "games": [...] }` | — |
+| `GET` | `/api/auth/yandex` | `?returnTo=/...` | `302` на `oauth.yandex.ru` | `404 auth_disabled` |
+| `GET` | `/api/auth/yandex/callback` | `?code&state` | `302` + `Set-Cookie: sid` | `404 auth_disabled` |
+| `GET` | `/api/me` | — | `200 { "enabled", "authenticated", "account?" }` | — |
+| `POST` | `/api/auth/logout` | — | `204` | `404 auth_disabled` |
 | `GET` | `/api/healthz` | — | `200 { "ok": true, "uptime": "..." }` | — |
 
 ### Снапшот (единый формат)
@@ -121,13 +125,17 @@ flowchart LR
       { "pid": "9ab2...", "name": "Боря", "ready": false, "status": "lost", "joinedAt": "..." }
     ]
   },
-  "you": { "pid": "3f1c..." },
-  "games": [ { "id": "dark-lands", "title": "Тёмные Земли", "genres": ["RPG"], "coverUrl": "...", "launchUrl": "..." } ],
+  "you": {
+    "pid": "3f1c...",
+    "account": { "displayName": "Аня", "avatarUrl": "https://avatars.yandex.net/..." }
+  },
+  "games": [ { "id": "340749", "title": "Дыра.ио", "genres": ["Игры .io"], "coverUrl": "...", "launchUrl": "..." } ],
   "seq": 42
 }
 ```
 
 `you.pid` — единственный способ для клиента понять, кто он (и, следовательно, хост ли он).
+`you.account` опционален и появляется только после входа через Яндекс ID (`AUTH_ENABLED=true`).
 `seq` — точка отсечения для SSE: клиент открывает поток с `?lastEventId=42` (или заголовком
 `Last-Event-ID`), если поток открывается после снапшота.
 
@@ -408,6 +416,15 @@ WantedBy=multi-user.target
 | `COOKIE_SECURE` | `false` | **`true`** | Иначе браузер не сохранит cookie за HTTPS |
 | `TRUST_PROXY` | `false` | **`true`** | **Не реализовано** (reserved, server не читает) |
 | `ALLOWED_ORIGINS` | `http://127.0.0.1:8080,http://localhost:8080` | `https://{$ROOM_DOMAIN}` | Проверка `Origin` |
+| `CATALOG_SOURCE` | `yandex` | `yandex` | `static` — встроенный snapshot без сети |
+| `YANDEX_CATALOG_MAX_GAMES` | `5` | `5` | Сколько игр отдавать в каталог (карусель UI) |
+| `YANDEX_CATALOG_REFRESH` | `0` | `0` | `0` — один раз при старте; `1h` — периодически |
+| `AUTH_ENABLED` | `false` | `true` | Включает вход через Яндекс ID |
+| `YANDEX_OAUTH_CLIENT_ID` | — | из OAuth-приложения | Публичный идентификатор |
+| `YANDEX_OAUTH_CLIENT_SECRET` | — | из OAuth-приложения | Секрет, только в env |
+| `YANDEX_OAUTH_REDIRECT_URI` | `http://localhost:8080/api/auth/yandex/callback` | `https://{$ROOM_DOMAIN}/api/auth/yandex/callback` | Точный Redirect URI |
+| `AUTH_SESSION_TTL` | `720h` | `720h` | Время жизни серверной сессии |
+| `AUTH_PENDING_TTL` | `10m` | `10m` | Время жизни state/PKCE |
 
 `.env.example` (коммитится, значения = локальные дефолты):
 
@@ -429,6 +446,18 @@ TRUST_PROXY=false
 # Cookie, CSRF
 COOKIE_SECURE=false
 ALLOWED_ORIGINS=http://127.0.0.1:8080,http://localhost:8080
+
+# Каталог Яндекс Игр
+CATALOG_SOURCE=yandex
+YANDEX_CATALOG_TAG=177
+YANDEX_CATALOG_MAX_GAMES=5
+YANDEX_CATALOG_REFRESH=0
+
+# Яндекс ID OAuth (секрет не коммитим)
+AUTH_ENABLED=false
+YANDEX_OAUTH_CLIENT_ID=
+YANDEX_OAUTH_CLIENT_SECRET=
+YANDEX_OAUTH_REDIRECT_URI=http://localhost:8080/api/auth/yandex/callback
 ```
 
 Прод-значения живут **не в репозитории**, а в `/etc/room/room.env` на VPS (создаётся при первичной

@@ -1,145 +1,255 @@
 package auth
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
-	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/sasha2004-art/quiet-signal-317/internal/db"
 )
 
-var (
-	ErrUserExists   = errors.New("пользователь с таким логином уже существует")
-	ErrUserNotFound = errors.New("пользователь не найден")
-	ErrInvalidPass  = errors.New("неверный пароль")
-	ErrInvalidInput = errors.New("некорректные данные для регистрации")
-	ErrUnauthorized = errors.New("требуется авторизация")
+const (
+	defaultSessionTTL = 30 * 24 * time.Hour
+	defaultPendingTTL = 10 * time.Minute
+	maxNameRunes      = 24
 )
 
-type User = db.User
+var ErrInvalidState = errors.New("auth: invalid or expired state")
 
-type Service struct {
-	mu    sync.RWMutex
-	store *db.Store
-	now   func() time.Time
+type Account struct {
+	ID        string
+	Login     string
+	Name      string
+	AvatarURL string
+	CreatedAt time.Time
 }
 
-func New(store *db.Store) *Service {
-	if store == nil {
-		var err error
-		store, err = db.New(":memory:")
-		if err != nil {
-			panic(fmt.Sprintf("failed to init sqlite db: %v", err))
-		}
+type Session struct {
+	ID        string
+	AccountID string
+	ExpiresAt time.Time
+}
+
+type PendingAuth struct {
+	State        string
+	CodeVerifier string
+	ReturnTo     string
+	ExpiresAt    time.Time
+}
+
+type Config struct {
+	OAuth      OAuthConfig
+	SessionTTL time.Duration
+	PendingTTL time.Duration
+	Now        func() time.Time
+}
+
+// Service — OAuth-вход и серверные сессии. Токены Яндекса живут только
+// внутри Finish и никуда не сохраняются.
+type Service struct {
+	oauth      *OAuthClient
+	sessionTTL time.Duration
+	pendingTTL time.Duration
+	now        func() time.Time
+
+	mu       sync.Mutex
+	accounts map[string]Account // Account.ID -> Account
+	sessions map[string]Session // Session.ID -> Session
+	pending  map[string]PendingAuth
+}
+
+func NewService(cfg Config) (*Service, error) {
+	oauth, err := NewOAuthClient(cfg.OAuth)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.SessionTTL <= 0 {
+		cfg.SessionTTL = defaultSessionTTL
+	}
+	if cfg.PendingTTL <= 0 {
+		cfg.PendingTTL = defaultPendingTTL
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	return &Service{
-		store: store,
-		now:   time.Now,
-	}
+		oauth:      oauth,
+		sessionTTL: cfg.SessionTTL,
+		pendingTTL: cfg.PendingTTL,
+		now:        cfg.Now,
+		accounts:   make(map[string]Account),
+		sessions:   make(map[string]Session),
+		pending:    make(map[string]PendingAuth),
+	}, nil
 }
 
-func hashPassword(password string) string {
-	h := sha256.Sum256([]byte("salt_qs317_" + password))
-	return hex.EncodeToString(h[:])
+func (s *Service) SessionTTL() time.Duration { return s.sessionTTL }
+func (s *Service) PendingTTL() time.Duration { return s.pendingTTL }
+
+// Begin создаёт state + PKCE и возвращает URL страницы согласия.
+func (s *Service) Begin(returnTo string) (string, error) {
+	state, err := randomToken(32)
+	if err != nil {
+		return "", err
+	}
+	verifier, err := NewCodeVerifier()
+	if err != nil {
+		return "", err
+	}
+	now := s.now()
+	s.mu.Lock()
+	s.pending[state] = PendingAuth{
+		State:        state,
+		CodeVerifier: verifier,
+		ReturnTo:     returnTo,
+		ExpiresAt:    now.Add(s.pendingTTL),
+	}
+	s.mu.Unlock()
+	return s.oauth.AuthorizeURL(state, CodeChallenge(verifier)), nil
 }
 
-func (s *Service) Register(username, password, name string) (*User, string, error) {
-	username = strings.TrimSpace(strings.ToLower(username))
-	name = strings.TrimSpace(name)
-	if username == "" || len(username) < 3 || password == "" || name == "" {
-		return nil, "", ErrInvalidInput
+// Finish обменивает code на токен, забирает профиль, создаёт аккаунт и сессию.
+func (s *Service) Finish(ctx context.Context, code, state string) (Session, Account, string, error) {
+	s.mu.Lock()
+	pending, ok := s.pending[state]
+	delete(s.pending, state)
+	s.mu.Unlock()
+	if !ok || s.now().After(pending.ExpiresAt) {
+		return Session{}, Account{}, "", ErrInvalidState
 	}
 
+	token, err := s.oauth.Exchange(ctx, code, pending.CodeVerifier)
+	if err != nil {
+		return Session{}, Account{}, "", err
+	}
+	info, err := s.oauth.UserInfo(ctx, token.AccessToken)
+	if err != nil {
+		return Session{}, Account{}, "", err
+	}
+
+	account := accountFromUserInfo(info, s.now())
+	sessionID, err := randomToken(32)
+	if err != nil {
+		return Session{}, Account{}, "", err
+	}
+
+	now := s.now()
+	s.mu.Lock()
+	if existing, exists := s.accounts[account.ID]; exists {
+		account.CreatedAt = existing.CreatedAt
+	}
+	s.accounts[account.ID] = account
+	session := Session{
+		ID:        sessionID,
+		AccountID: account.ID,
+		ExpiresAt: now.Add(s.sessionTTL),
+	}
+	s.sessions[session.ID] = session
+	s.mu.Unlock()
+
+	return session, account, pending.ReturnTo, nil
+}
+
+func (s *Service) AccountBySession(id string) (Account, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	session, ok := s.sessions[id]
+	if !ok {
+		return Account{}, false
+	}
+	if s.now().After(session.ExpiresAt) {
+		delete(s.sessions, id)
+		return Account{}, false
+	}
+	account, ok := s.accounts[session.AccountID]
+	return account, ok
+}
 
-	if _, err := s.store.GetUserByUsername(username); err == nil {
-		return nil, "", ErrUserExists
+// Accounts возвращает аккаунты, известные сервису (для списка инвайтов).
+func (s *Service) Accounts() []Account {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Account, 0, len(s.accounts))
+	for _, account := range s.accounts {
+		out = append(out, account)
+	}
+	return out
+}
+
+// FindByLogin ищет аккаунт по логину Яндекса без учёта регистра.
+func (s *Service) FindByLogin(login string) (Account, bool) {
+	login = strings.ToLower(strings.TrimSpace(login))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, account := range s.accounts {
+		if strings.ToLower(account.Login) == login {
+			return account, true
+		}
+	}
+	return Account{}, false
+}
+
+func (s *Service) Logout(id string) {
+	s.mu.Lock()
+	delete(s.sessions, id)
+	s.mu.Unlock()
+}
+
+// GC удаляет просроченные сессии и pending-записи.
+func (s *Service) GC() {
+	now := s.now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, session := range s.sessions {
+		if now.After(session.ExpiresAt) {
+			delete(s.sessions, id)
+		}
+	}
+	for state, pending := range s.pending {
+		if now.After(pending.ExpiresAt) {
+			delete(s.pending, state)
+		}
+	}
+}
+
+func accountFromUserInfo(info UserInfo, now time.Time) Account {
+	name := firstNonEmpty(
+		strings.TrimSpace(info.DisplayName),
+		strings.TrimSpace(info.RealName),
+		strings.TrimSpace(strings.Join([]string{info.FirstName, info.LastName}, " ")),
+		strings.TrimSpace(info.Login),
+		"Игрок",
+	)
+	name = truncateRunes(name, maxNameRunes)
+
+	avatar := ""
+	if !info.IsAvatarEmpty && info.DefaultAvatarID != "" {
+		avatar = "https://avatars.yandex.net/get-yapic/" + url.PathEscape(info.DefaultAvatarID) + "/islands-200"
 	}
 
-	userID := fmt.Sprintf("u_%d", s.now().UnixNano())
-	u := &User{
-		ID:        userID,
-		Username:  username,
-		Password:  hashPassword(password),
+	return Account{
+		ID:        info.ID,
+		Login:     info.Login,
 		Name:      name,
-		CreatedAt: s.now(),
+		AvatarURL: avatar,
+		CreatedAt: now,
 	}
-
-	if err := s.store.SaveUser(u); err != nil {
-		return nil, "", fmt.Errorf("save user: %w", err)
-	}
-
-	token := fmt.Sprintf("sess_%d_%s", s.now().UnixNano(), username)
-	if err := s.store.SaveSession(token, userID); err != nil {
-		return nil, "", fmt.Errorf("save session: %w", err)
-	}
-
-	return u, token, nil
 }
 
-func (s *Service) Login(username, password string) (*User, string, error) {
-	username = strings.TrimSpace(strings.ToLower(username))
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	u, err := s.store.GetUserByUsername(username)
-	if err != nil {
-		return nil, "", ErrUserNotFound
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
 	}
-
-	if u.Password != hashPassword(password) {
-		return nil, "", ErrInvalidPass
-	}
-
-	token := fmt.Sprintf("sess_%d_%s", s.now().UnixNano(), username)
-	if err := s.store.SaveSession(token, u.ID); err != nil {
-		return nil, "", fmt.Errorf("save session: %w", err)
-	}
-	return u, token, nil
+	return ""
 }
 
-func (s *Service) GetByToken(token string) (*User, bool) {
-	if token == "" {
-		return nil, false
+func truncateRunes(s string, limit int) string {
+	runes := []rune(strings.TrimSpace(s))
+	if len(runes) <= limit {
+		return string(runes)
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	u, err := s.store.GetUserByToken(token)
-	if err != nil {
-		return nil, false
-	}
-	return u, true
-}
-
-func (s *Service) FindByUsername(username string) (*User, bool) {
-	username = strings.TrimSpace(strings.ToLower(username))
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	u, err := s.store.GetUserByUsername(username)
-	if err != nil {
-		return nil, false
-	}
-	return u, true
-}
-
-func (s *Service) ListUsers() []*User {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	users, err := s.store.ListUsers()
-	if err != nil {
-		return nil
-	}
-	return users
-}
-
-func (s *Service) Store() *db.Store {
-	return s.store
+	return string(runes[:limit])
 }

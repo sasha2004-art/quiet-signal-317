@@ -33,7 +33,8 @@ players="$(jq -r '.room.participants | length' <<<"$join")"
 echo "joined: v$version, participants=$players"
 test "$players" -eq 2
 
-game="$(post "$HOST_JAR" "/api/rooms/$code/game" "{\"gameId\":\"dark-lands\",\"expectedVersion\":$version,\"commandId\":\"verify-game\"}")"
+game_id="$(get "$HOST_JAR" "/api/catalog" | jq -r '.games[0].id')"
+game="$(post "$HOST_JAR" "/api/rooms/$code/game" "{\"gameId\":\"$game_id\",\"expectedVersion\":$version,\"commandId\":\"verify-game\"}")"
 version="$(jq -r '.version' <<<"$game")"
 echo "game selected: v$version"
 

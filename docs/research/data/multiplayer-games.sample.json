@@ -1,0 +1,285 @@
+{
+  "source": "https://yandex.ru/games/api/catalogue/v2/feed/?games_count=100&lang=ru&tag_id=177",
+  "fetchedAt": "2026-12-12T22:28:09+03:00",
+  "tagId": 177,
+  "tagTitle": "мультиплеер",
+  "count": 12,
+  "games": [
+    {
+      "id": "203069",
+      "appId": 203069,
+      "title": "Surf GO: КС 2 Паркур и Симулятор Кейсов",
+      "slug": "surf-go-ks-2-parkur-i-simuliator-keisov-203069",
+      "launchUrl": "https://yandex.ru/games/app/surf-go-ks-2-parkur-i-simuliator-keisov-203069",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/17921938/2a00000199b1bb1e9037d72881b1fab9cfcf/pjpg464x261",
+      "coverColor": "#081018",
+      "rating": 4.4,
+      "ratingCount": 60159,
+      "categories": [
+        8,
+        170
+      ],
+      "categoryNames": [
+        "Для мальчиков",
+        "Мидкорные"
+      ],
+      "badges": [
+        "multiplayer",
+        "online"
+      ]
+    },
+    {
+      "id": "165384",
+      "appId": 165384,
+      "title": "Шахматы",
+      "slug": "shakhmaty-165384",
+      "launchUrl": "https://yandex.ru/games/app/shakhmaty-165384",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/1892995/2a00000185c0354a9e53a9527c755843d354/pjpg464x261",
+      "coverColor": "#98E8D0",
+      "rating": 4,
+      "ratingCount": 56085,
+      "categories": [
+        12,
+        19
+      ],
+      "categoryNames": [
+        "Головоломки",
+        "Настольные"
+      ],
+      "badges": [
+        "multiplayer",
+        "online"
+      ]
+    },
+    {
+      "id": "387810",
+      "appId": 387810,
+      "title": "Робби +1 К Силе Прыжка За Клик",
+      "slug": "robbi-1-k-sile-pryzhka-za-klik-387810",
+      "launchUrl": "https://yandex.ru/games/app/robbi-1-k-sile-pryzhka-za-klik-387810",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/1892995/2a000001945fe31bc15f053457679113e844/pjpg464x261",
+      "coverColor": "#08B8F8",
+      "rating": 4.4,
+      "ratingCount": 49506,
+      "categories": [
+        3,
+        5
+      ],
+      "categoryNames": [
+        "Аркады",
+        "Казуальные"
+      ],
+      "badges": [
+        "multiplayer",
+        "online"
+      ]
+    },
+    {
+      "id": "216037",
+      "appId": 216037,
+      "title": "Импостер 3D онлайн хоррор",
+      "slug": "imposter-3d-onlain-khorror-216037",
+      "launchUrl": "https://yandex.ru/games/app/imposter-3d-onlain-khorror-216037",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/17955142/2a0000019c99da3a39dd8cc7689ca3550403/pjpg464x261",
+      "coverColor": "#101010",
+      "rating": 4.4,
+      "ratingCount": 49476,
+      "categories": [
+        170,
+        239
+      ],
+      "categoryNames": [
+        "Мидкорные",
+        "Хорроры"
+      ],
+      "badges": [
+        "multiplayer",
+        "online",
+        "team"
+      ]
+    },
+    {
+      "id": "174460",
+      "appId": 174460,
+      "title": "Дурак классический",
+      "slug": "durak-klassicheskii-174460",
+      "launchUrl": "https://yandex.ru/games/app/durak-klassicheskii-174460",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/3006389/2a00000182a827281e5ff8d5286874508605/pjpg464x261",
+      "coverColor": "#386818",
+      "rating": 4,
+      "ratingCount": 44529,
+      "categories": [
+        4,
+        19
+      ],
+      "categoryNames": [
+        "Карточные",
+        "Настольные"
+      ],
+      "badges": [
+        "multiplayer",
+        "online",
+        "company"
+      ]
+    },
+    {
+      "id": "115056",
+      "appId": 115056,
+      "title": "Земля мёртвых. Выживание",
+      "slug": "zemlia-miortvykh-vyzhivanie-115056",
+      "launchUrl": "https://yandex.ru/games/app/zemlia-miortvykh-vyzhivanie-115056",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/14244614/2a000001a22c13b21565334f34e084c72bc1/pjpg464x261",
+      "coverColor": "#202020",
+      "rating": 4.2,
+      "ratingCount": 39319,
+      "categories": [
+        134,
+        170
+      ],
+      "categoryNames": [
+        "Ролевые",
+        "Мидкорные"
+      ],
+      "badges": [
+        "multiplayer"
+      ]
+    },
+    {
+      "id": "448223",
+      "appId": 448223,
+      "title": "Майн - Онлайн",
+      "slug": "main-onlain-448223",
+      "launchUrl": "https://yandex.ru/games/app/main-onlain-448223",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/17955142/2a0000019c0d93ee0cd4b7954c444b6243f9/pjpg464x261",
+      "coverColor": "#000000",
+      "rating": 4.2,
+      "ratingCount": 37225,
+      "categories": [
+        8,
+        16
+      ],
+      "categoryNames": [
+        "Для мальчиков",
+        "Симуляторы"
+      ],
+      "badges": [
+        "multiplayer",
+        "online",
+        "company"
+      ]
+    },
+    {
+      "id": "310678",
+      "appId": 310678,
+      "title": "Нубик Гоняет на Мотоцикле",
+      "slug": "nubik-goniaet-na-mototsikle-310678",
+      "launchUrl": "https://yandex.ru/games/app/nubik-goniaet-na-mototsikle-310678",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/15351989/2a00000199ac5893e2296030598db2bc2750/pjpg464x261",
+      "coverColor": "#90D8F8",
+      "rating": 4.2,
+      "ratingCount": 34581,
+      "categories": [
+        8,
+        14
+      ],
+      "categoryNames": [
+        "Для мальчиков",
+        "Гоночные игры"
+      ],
+      "badges": [
+        "multiplayer"
+      ]
+    },
+    {
+      "id": "238724",
+      "appId": 238724,
+      "title": "Counter-Terror: Global Strike",
+      "slug": "counter-terror-global-strike-238724",
+      "launchUrl": "https://yandex.ru/games/app/counter-terror-global-strike-238724",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/1881957/2a0000019396c894769e2cf46b1b0c51c794/pjpg464x261",
+      "coverColor": "#C0A070",
+      "rating": 4.1,
+      "ratingCount": 33096,
+      "categories": [
+        1,
+        3
+      ],
+      "categoryNames": [
+        "Боевики",
+        "Аркады"
+      ],
+      "badges": [
+        "multiplayer"
+      ]
+    },
+    {
+      "id": "291696",
+      "appId": 291696,
+      "title": "Обби: Симулятор качалки, Побег",
+      "slug": "obbi-simuliator-kachalki-pobeg-291696",
+      "launchUrl": "https://yandex.ru/games/app/obbi-simuliator-kachalki-pobeg-291696",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/17696815/2a000001a2185ad0a2c6e564a228a69799ce/pjpg464x261",
+      "coverColor": "#201010",
+      "rating": 4.4,
+      "ratingCount": 30136,
+      "categories": [
+        5,
+        16
+      ],
+      "categoryNames": [
+        "Казуальные",
+        "Симуляторы"
+      ],
+      "badges": [
+        "multiplayer",
+        "online"
+      ]
+    },
+    {
+      "id": "209464",
+      "appId": 209464,
+      "title": "Реальная Рыбалка",
+      "slug": "realnaia-rybalka-209464",
+      "launchUrl": "https://yandex.ru/games/app/realnaia-rybalka-209464",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/1881371/2a00000188440a324d9fbe77c2fcbab9d714/pjpg464x261",
+      "coverColor": "#103020",
+      "rating": 4,
+      "ratingCount": 29347,
+      "categories": [
+        16,
+        8
+      ],
+      "categoryNames": [
+        "Симуляторы",
+        "Для мальчиков"
+      ],
+      "badges": [
+        "multiplayer",
+        "online"
+      ]
+    },
+    {
+      "id": "411095",
+      "appId": 411095,
+      "title": "Hazmob: Команда к штурму",
+      "slug": "hazmob-komanda-k-shturmu-411095",
+      "launchUrl": "https://yandex.ru/games/app/hazmob-komanda-k-shturmu-411095",
+      "coverUrl": "https://avatars.mds.yandex.net/get-games/10152950/2a00000196e1d5b2f188d40610d0bf0b37c8/pjpg464x261",
+      "coverColor": "#504030",
+      "rating": 4.3,
+      "ratingCount": 26857,
+      "categories": [
+        1,
+        170
+      ],
+      "categoryNames": [
+        "Боевики",
+        "Мидкорные"
+      ],
+      "badges": [
+        "multiplayer",
+        "team"
+      ]
+    }
+  ]
+}

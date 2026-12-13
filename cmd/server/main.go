@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sasha2004-art/quiet-signal-317/internal/auth"
 	"github.com/sasha2004-art/quiet-signal-317/internal/catalog"
 	"github.com/sasha2004-art/quiet-signal-317/internal/httpapi"
 	"github.com/sasha2004-art/quiet-signal-317/internal/room"
@@ -30,13 +31,43 @@ func main() {
 		logger.Error("catalog.load", "err", err)
 		os.Exit(1)
 	}
+	catalogSource := strings.ToLower(env("CATALOG_SOURCE", "yandex"))
+	if catalogSource == "yandex" {
+		cat.EnableSource(catalog.NewYandexSource(catalog.YandexConfig{
+			BaseURL:    env("YANDEX_CATALOG_URL", "https://yandex.ru/games/api"),
+			TagID:      envInt("YANDEX_CATALOG_TAG", 177),
+			MaxGames:   envInt("YANDEX_CATALOG_MAX_GAMES", 5),
+			OnlyOnline: envBool("YANDEX_CATALOG_ONLINE_ONLY", false),
+		}))
+		logger.Info("catalog.source", "source", "yandex", "tag", envInt("YANDEX_CATALOG_TAG", 177))
+	}
 	mgr := room.NewManager(parseDuration(env("ROOM_TTL", "6h"), 6*time.Hour), envInt("MAX_PARTICIPANTS", 8))
+
+	var authSvc *auth.Service
+	if envBool("AUTH_ENABLED", false) {
+		svc, authErr := auth.NewService(auth.Config{
+			OAuth: auth.OAuthConfig{
+				ClientID:     env("YANDEX_OAUTH_CLIENT_ID", ""),
+				ClientSecret: env("YANDEX_OAUTH_CLIENT_SECRET", ""),
+				RedirectURI:  env("YANDEX_OAUTH_REDIRECT_URI", ""),
+			},
+			SessionTTL: parseDuration(env("AUTH_SESSION_TTL", "720h"), 720*time.Hour),
+			PendingTTL: parseDuration(env("AUTH_PENDING_TTL", "10m"), 10*time.Minute),
+		})
+		if authErr != nil {
+			logger.Warn("auth.disabled", "err", authErr)
+		} else {
+			authSvc = svc
+			logger.Info("auth.enabled", "redirect", env("YANDEX_OAUTH_REDIRECT_URI", ""))
+		}
+	}
 
 	cfg := httpapi.Config{
 		AllowedOrigins: splitCSV(env("ALLOWED_ORIGINS", "http://127.0.0.1:8080,http://localhost:8080")),
 		CookieSecure:   envBool("COOKIE_SECURE", false),
 		RateLimitRPS:   envInt("RATE_LIMIT_RPS", 20),
 		DBPath:         env("DB_PATH", "./data/quiet_signal.db"),
+		Auth:           authSvc,
 	}
 
 	srv := &http.Server{
@@ -51,6 +82,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	if catalogSource == "yandex" {
+		go refreshCatalog(ctx, cat, parseDuration(env("YANDEX_CATALOG_REFRESH", "0"), 0), logger)
+	}
+
 	go func() {
 		ticker := time.NewTicker(10 * time.Minute)
 		defer ticker.Stop()
@@ -61,6 +96,9 @@ func main() {
 			case <-ticker.C:
 				if n := mgr.GC(); n > 0 {
 					logger.Info("gc.rooms", "removed", n)
+				}
+				if authSvc != nil {
+					authSvc.GC()
 				}
 			}
 		}
@@ -87,6 +125,33 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("server.shutdown", "err", err)
 		os.Exit(1)
+	}
+}
+
+func refreshCatalog(ctx context.Context, cat *catalog.Catalog, interval time.Duration, logger *slog.Logger) {
+	refresh := func() {
+		refreshCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		if err := cat.Refresh(refreshCtx); err != nil {
+			logger.Warn("catalog.refresh", "source", "yandex", "err", err)
+			return
+		}
+		logger.Info("catalog.refresh", "source", "yandex", "games", len(cat.Games()))
+	}
+
+	refresh()
+	if interval <= 0 {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refresh()
+		}
 	}
 }
 

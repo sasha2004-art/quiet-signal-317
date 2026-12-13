@@ -120,11 +120,11 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 
 | Метод | Эндпоинт | Описание |
 |---|---|---|
-| `POST` | `/api/auth/register` | Регистрация нового пользователя |
-| `POST` | `/api/auth/login` | Вход пользователя (выдача `session_token`) |
-| `GET` | `/api/auth/me` | Получение профиля текущей сессии |
+| `GET` | `/api/auth/yandex` | Вход через Яндекс ID (`AUTH_ENABLED=true`) |
+| `GET` | `/api/auth/yandex/callback` | OAuth callback (authorization code + PKCE) |
+| `GET` | `/api/me` | Текущий аккаунт или гость |
 | `POST` | `/api/auth/logout` | Выход из системы |
-| `GET` | `/api/users` | Список зарегистрированных пользователей и их статусы |
+| `GET` | `/api/users` | Список известных аккаунтов и их статусы |
 | `GET` | `/api/invites/pending` | Список нераспределенных инвайтов текущего пользователя |
 | `GET` | `/api/user/events` | Глобальный SSE поток персональных событий пользователя |
 | `POST` | `/api/rooms` | Создание комнаты (обычной или постоянной) |
@@ -142,3 +142,50 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 | `GET` | `/api/catalog` | Список игр каталога |
 | `POST` | `/api/catalog/add` | Добавление игры из Яндекс Игр с автопарсингом OpenGraph |
 | `GET` | `/api/healthz` | Метрики состояния сервера |
+
+## Реализовано
+
+- визуальный референс: [`docs/design/ui-reference.md`](docs/design/ui-reference.md);
+- скриншоты: [`home.png`](docs/design/home.png), [`room.png`](docs/design/room.png),
+  [`v03-public.png`](docs/design/v03-public.png);
+- прототип до переписывания: git-тег **`ui-prototype-20261212`**.
+
+Каталог — мультиплеерные игры Яндекс Игр: по умолчанию живая лента тега «мультиплеер» (177)
+с fallback на встроенный snapshot (`CATALOG_SOURCE=static` отключает сеть).
+
+Что уже работает: создание/вход по ссылке, выбор игры хостом, ready, запуск, инвайт, журнал событий,
+восстановление SSE после F5/reconnect, отображение `lost`/`connected`.
+
+## CI
+
+На каждый PR и push в `main`:
+
+- `backend`: `go vet`, `go test -race`, `go build`;
+- `frontend`: `pnpm install --frozen-lockfile`, `pnpm build` (typecheck + Vite),
+  Playwright e2e (2 контекста + offline).
+
+Ветки и PR-флоу — в [`AGENTS.md`](AGENTS.md).
+
+## Деплой
+
+Merge в `main` → `.github/workflows/deploy.yml` → CI → сборка фронта и статического бинарника →
+`rsync` на VPS → `sudo /usr/local/bin/room-deploy` (атомарная подмена + healthcheck + rollback) →
+smoke-тест `https://room.contestprod.ru/api/healthz`.
+
+Конфигурация сервера хранится в [`deploy/`](deploy/): Caddyfile, systemd unit, скрипт активации.
+Runbook первичной настройки/восстановления — [`deploy/README.md`](deploy/README.md).
+Секреты GitHub: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`; variable `ROOM_DOMAIN`.
+
+**Ограничение:** деплой перезапускает сервис, комнаты в памяти теряются. Не деплоить во время демо;
+за 60 минут до защиты — freeze `main`.
+
+## Ограничения v0.5
+
+- Состояние комнат — в памяти процесса: рестарт сервера/деплой их теряет.
+- Одна нода, без Redis и горизонтального масштабирования.
+- 3+ UI — в roadmap.
+- Admin mode, кик и форс-старт из прототипа в MVP не входят.
+- `ROOMS_PER_HOUR_PER_IP` и `TRUST_PROXY` не реализованы; `/log` без проверки членства;
+  `leave` без идемпотентности.
+- Caddyfile/systemd/`room-deploy` устанавливаются вручную; workflow деплоит только бинарник.
+- Нет fallback-видео и e2e на room_full/404/host-disconnect.

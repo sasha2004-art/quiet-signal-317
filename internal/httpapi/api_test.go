@@ -84,8 +84,8 @@ func TestCreateJoinLaunchFlow(t *testing.T) {
 	if code == "" || snap.You.PID == "" {
 		t.Fatal("empty code or pid")
 	}
-	if len(snap.Games) != 3 {
-		t.Fatalf("games = %d, want 3", len(snap.Games))
+	if len(snap.Games) == 0 {
+		t.Fatal("games = 0, want non-empty catalog")
 	}
 
 	status, data := doJSON(t, guest, http.MethodPost, srv.URL+"/api/rooms/"+code+"/join",
@@ -103,7 +103,7 @@ func TestCreateJoinLaunchFlow(t *testing.T) {
 
 	// гость не может менять игру
 	status, data = doJSON(t, guest, http.MethodPost, srv.URL+"/api/rooms/"+code+"/game", map[string]any{
-		"gameId":          "dark-lands",
+		"gameId":          snap.Games[0].ID,
 		"expectedVersion": joined.Room.Version,
 		"commandId":       "guest-game",
 	})
@@ -112,7 +112,7 @@ func TestCreateJoinLaunchFlow(t *testing.T) {
 	}
 
 	status, data = doJSON(t, host, http.MethodPost, srv.URL+"/api/rooms/"+code+"/game", map[string]any{
-		"gameId":          "dark-lands",
+		"gameId":          snap.Games[0].ID,
 		"expectedVersion": joined.Room.Version,
 		"commandId":       "host-game",
 	})
@@ -188,15 +188,18 @@ func TestStaleVersionReturnsSnapshot(t *testing.T) {
 
 	snap := createRoom(t, client, srv, "Аня")
 	status, data := doJSON(t, client, http.MethodPost, srv.URL+"/api/rooms/"+snap.Room.Code+"/game", map[string]any{
-		"gameId":          "dark-lands",
+		"gameId":          snap.Games[0].ID,
 		"expectedVersion": 1,
 		"commandId":       "g1",
 	})
+	if len(snap.Games) < 2 {
+		t.Fatalf("games = %d, want at least 2", len(snap.Games))
+	}
 	if status != http.StatusOK {
 		t.Fatalf("first game = %d, %s", status, data)
 	}
 	status, data = doJSON(t, client, http.MethodPost, srv.URL+"/api/rooms/"+snap.Room.Code+"/game", map[string]any{
-		"gameId":          "battle-arena",
+		"gameId":          snap.Games[1].ID,
 		"expectedVersion": 1,
 		"commandId":       "g2",
 	})

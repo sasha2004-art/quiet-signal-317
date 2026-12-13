@@ -290,6 +290,35 @@ func TestLeaveLastParticipant(t *testing.T) {
 	}
 }
 
+func TestAvatarsInSnapshotAndUpdate(t *testing.T) {
+	t.Parallel()
+	r := newRoomWithAvatar("TESTCODE", "p1", "Аня", "https://cdn/anya.png", 8, false, time.Now)
+	state := r.Snapshot()
+	if got := state.Participants[0].AvatarURL; got != "https://cdn/anya.png" {
+		t.Fatalf("host avatar = %q", got)
+	}
+
+	state, err := r.JoinWithAvatar("p2", "Боря", "https://cdn/borya.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := state.Participants[1].AvatarURL; got != "https://cdn/borya.png" {
+		t.Fatalf("guest avatar = %q", got)
+	}
+
+	before := state.Version
+	state, err = r.JoinWithAvatar("p2", "Боря", "https://cdn/borya-2.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Version != before+1 {
+		t.Fatalf("version = %d, want %d", state.Version, before+1)
+	}
+	if got := state.Participants[1].AvatarURL; got != "https://cdn/borya-2.png" {
+		t.Fatalf("updated avatar = %q", got)
+	}
+}
+
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

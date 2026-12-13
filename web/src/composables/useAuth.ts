@@ -1,49 +1,40 @@
 import { ref } from "vue";
 import { api } from "../api/client";
-import type { User } from "../api/types";
+import type { Account } from "../api/types";
 
-const currentUser = ref<User | null>(null);
+const currentUser = ref<Account | null>(null);
+const authEnabled = ref(false);
 const authLoading = ref(false);
-let initialized = false;
 
 export function useAuth() {
-  async function checkAuth() {
-    if (initialized) return;
+  async function checkAuth(): Promise<Account | null> {
     authLoading.value = true;
     try {
-      const user = await api.getMe();
-      currentUser.value = user;
+      const me = await api.me();
+      authEnabled.value = me.enabled;
+      currentUser.value = me.authenticated ? me.account ?? null : null;
     } catch {
       currentUser.value = null;
     } finally {
       authLoading.value = false;
-      initialized = true;
     }
-  }
-
-  async function login(username: string, pass: string) {
-    const user = await api.login(username, pass);
-    currentUser.value = user;
-    return user;
-  }
-
-  async function register(username: string, pass: string, name: string) {
-    const user = await api.register(username, pass, name);
-    currentUser.value = user;
-    return user;
+    return currentUser.value;
   }
 
   async function logout() {
-    await api.logout();
+    try {
+      await api.logout();
+    } catch {
+      // Сессия могла истечь — локально всё равно показываем гостя.
+    }
     currentUser.value = null;
   }
 
   return {
     currentUser,
+    authEnabled,
     authLoading,
     checkAuth,
-    login,
-    register,
     logout,
   };
 }
