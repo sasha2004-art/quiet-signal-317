@@ -9,9 +9,11 @@ User=room
 Group=room
 WorkingDirectory=/opt/room
 EnvironmentFile=/etc/room/room.env
+Environment=DB_PATH=/var/lib/room/quiet_signal.db
 ExecStart=/opt/room/bin/room
 Restart=always
 RestartSec=2
+StateDirectory=room
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

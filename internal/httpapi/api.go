@@ -18,6 +18,8 @@ type Config struct {
 	AllowedOrigins []string
 	CookieSecure   bool
 	RateLimitRPS   int
+	// DBPath — путь к файлу SQLite; пустая строка означает значение по умолчанию.
+	DBPath string
 }
 
 type API struct {

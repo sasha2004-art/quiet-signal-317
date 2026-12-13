@@ -13,7 +13,7 @@ import (
 
 // NewRouter собирает маршруты приложения.
 func NewRouter(mgr *room.Manager, cat *catalog.Catalog, cfg Config) http.Handler {
-	store, err := db.New("./data/quiet_signal.db")
+	store, err := db.New(cfg.DBPath)
 	if err != nil {
 		slog.Error("db.init", "err", err)
 	} else {

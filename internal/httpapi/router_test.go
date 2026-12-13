@@ -21,6 +21,7 @@ func testRouter(t *testing.T) http.Handler {
 	return NewRouter(room.NewManager(time.Hour, 8), cat, Config{
 		AllowedOrigins: []string{"http://test.local"},
 		RateLimitRPS:   1000,
+		DBPath:         ":memory:",
 	})
 }
 

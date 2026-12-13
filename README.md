@@ -29,7 +29,7 @@
 - Функция `replayLocked(after)` догоняет пропущенный хвост событий. В случае сильного отставания выдаётся полный `snapshot` с флагом `reset = true`.
 
 ### 4. Хранение данных в SQLite (`modernc.org/sqlite`)
-- Проект использует встронную CGO-free БД SQLite (`./data/quiet_signal.db`).
+- Проект использует встронную CGO-free БД SQLite (`./data/quiet_signal.db` по умолчанию, путь задаётся `DB_PATH`).
 - Таблицы:
   - `users`: учетные записи, хэши паролей (SHA-256), имена;
   - `sessions`: авторизационные cookies (`session_token`);

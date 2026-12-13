@@ -196,8 +196,6 @@ func (s *Store) GetUserGameTimes(pid string) (map[string]int64, error) {
 	return out, nil
 }
 
-
-
 func (s *Store) SaveUser(u *User) error {
 	_, err := s.db.Exec(
 		`INSERT INTO users (id, username, password, name, created_at) VALUES (?, ?, ?, ?, ?)`,

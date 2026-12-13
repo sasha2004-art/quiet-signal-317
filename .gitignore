@@ -17,6 +17,13 @@ web/blob-report/
 internal/httpapi/dist/*
 !internal/httpapi/dist/.gitkeep
 
+# --- Runtime-данные --------------------------------------------------------
+data/
+internal/httpapi/data/
+*.db
+*.db-shm
+*.db-wal
+
 # --- ОС / редакторы --------------------------------------------------------
 .DS_Store
 .idea/
