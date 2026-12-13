@@ -99,6 +99,7 @@ flowchart LR
 | `GET` | `/api/rooms/{code}/events` | — | `200 text/event-stream` | `401`, `403 forbidden_not_member`, `404` |
 | `POST` | `/api/rooms/{code}/game` | `{ "gameId", "expectedVersion", "commandId" }` | `200 { "version", "seq" }` | `400`, `403 forbidden_not_host`, `404 game_not_found`, `409 stale_version`, `429` |
 | `POST` | `/api/rooms/{code}/ready` | `{ "ready": bool, "commandId" }` | `200 { "seq" }` | `401`, `403 not_member`, `429` |
+| `POST` | `/api/rooms/{code}/vote` | `{ "gameId", "commandId" }` | `200 { "seq" }` | `400`, `403 not_member`, `429` |
 | `POST` | `/api/rooms/{code}/launch` | `{ "expectedVersion", "commandId" }` | `200 { "launchId", "gameUrl", "seq" }` | `403 forbidden_not_host`, `409 stale_version`, `409 not_all_ready`, `429` |
 | `POST` | `/api/rooms/{code}/leave` | `{ "commandId" }` | `204` | `401`, `404` |
 | `POST` | `/api/rooms/{code}/kick` | `{ "pid" }` | `204` | `403 forbidden_not_host`, `409 participant_connected` |
@@ -211,6 +212,7 @@ data: {"room":{...},"you":{"pid":"..."},"games":[...],"seq":42,"reset":true}
 | `participant_left` | `{pid}` | Явный `leave` |
 | `status_changed` | `{pid, status}` | `connected` ↔ `lost` |
 | `ready_changed` | `{pid, ready}` | Переключение готовности |
+| `vote_changed` | `{pid, name, gameId}` | Голос за игру; `version` не меняет |
 | `game_changed` | `{gameId, prevGameId}` | Хост сменил игру (ready и launch сброшены) |
 | `host_changed` | `{hostPid, prevHostPid}` | Передача роли |
 | `launched` | `{launchId, gameId, gameUrl, at}` | Успешный запуск |

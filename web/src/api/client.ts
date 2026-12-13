@@ -104,6 +104,12 @@ export const api = {
       commandId,
     });
   },
+  vote(code: string, gameId: string, commandId: string) {
+    return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/vote`, {
+      gameId,
+      commandId,
+    });
+  },
   setReady(code: string, ready: boolean, commandId: string) {
     return post<{ seq: number; version: number }>(`/api/rooms/${encodeURIComponent(code)}/ready`, {
       ready,

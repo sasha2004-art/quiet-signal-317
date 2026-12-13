@@ -30,6 +30,7 @@ type Participant struct {
 	GameTimes map[string]int64 `json:"gameTimes,omitempty"`
 	InGame    bool             `json:"inGame,omitempty"`
 	Username  string           `json:"username,omitempty"`
+	Vote      string           `json:"vote,omitempty"`
 
 	lastSeen time.Time
 	commands *commandLRU

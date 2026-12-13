@@ -141,8 +141,12 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 Записать fallback-видео (нужен `ffmpeg`, свободный :8080):
 
 ```bash
-make demo-video   # → docs/demo-fallback.mp4
+make demo-video   # → docs/demo-fallback.mp4 (happy path + offline + рестарт)
+make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost, рестарт)
 ```
+
+Скрипты лежат в `web/scripts/`: `record-demo.mjs` и `record-errors.mjs`. Селекторы
+собраны в начале файлов — после обновления UI поправь их и перезапиши видео.
 
 ### Тестовые данные и сброс состояния
 
@@ -181,8 +185,9 @@ make demo-video   # → docs/demo-fallback.mp4
 | Восстановление комнаты после рестарта | `./scripts/verify-persistence.sh` | `room_survived_restart=1`, `chat_survived=1` |
 | Восстановление SSE после offline | e2e «recoveryMs: 3 замера» | **4–7 мс** от возврата сети до синхронизации (3 замера); после рестарта сервера — **320 мс** |
 | Fallback-видео | `make demo-video` → `docs/demo-fallback.mp4` | 85 с, два окна рядом, offline и рестарт |
+| Видео ошибок | `make test-video` → `docs/test-errors.mp4` | 404, room_full, offline, F5, lost-seat, рестарт (скрипт готов, запись после UI) |
 | F5 без потери состояния | e2e «create → join → ... F5» | состояние, состав и игра совпадают |
-| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 8 e2e зелёные |
+| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 10 e2e зелёные |
 
 Внешние сервисы: `yandex.ru/games/api` (каталог, необязателен при `CATALOG_SOURCE=static`),
 `oauth.yandex.ru` (вход, необязателен при `AUTH_ENABLED=false`). Платных API нет.
@@ -208,6 +213,7 @@ make demo-video   # → docs/demo-fallback.mp4
 | `GET` | `/api/rooms/{code}/events` | Поток событий комнаты SSE (`Last-Event-ID`) |
 | `POST` | `/api/rooms/{code}/game` | Смена активной игры (только хост) |
 | `POST` | `/api/rooms/{code}/ready` | Переключение готовности |
+| `POST` | `/api/rooms/{code}/vote` | Голос за игру (гость подсказывает хосту) |
 | `POST` | `/api/rooms/{code}/launch` | Запуск игры |
 | `POST` | `/api/rooms/{code}/chat` | Отправка сообщения в чат комнаты |
 | `POST` | `/api/rooms/{code}/in-game` | Переключение состояния оверлея игры (inGame: true/false) |
@@ -233,6 +239,9 @@ make demo-video   # → docs/demo-fallback.mp4
 дедупликацией, фильтром по рейтингу и fallback на встроенный snapshot.
 Тег 98 «для компании» можно добавить в `YANDEX_CATALOG_TAGS` вручную, но он смешивает
 локальные и онлайн-игры.
+
+Гость может **голосовать** за игру: на карточке появляется «1 голос», хост видит счётчик
+и учитывает его при выборе. Голос не меняет `version` и не создаёт ложных `stale_version`.
 `CATALOG_SOURCE=static` отключает сеть; `YANDEX_CATALOG_TAGS` задаёт свои теги.
 Последний удачный каталог кэшируется в SQLite и показывается сразу после рестарта.
 

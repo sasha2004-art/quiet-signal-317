@@ -29,6 +29,7 @@ export interface Participant {
   gameTimes?: Record<string, number>;
   inGame?: boolean;
   username?: string;
+  vote?: string;
 }
 
 export interface Game {
@@ -112,7 +113,8 @@ export type EventType =
   | "game_entered"
   | "game_exited"
   | "user_invited"
-  | "catalog_updated";
+  | "catalog_updated"
+  | "vote_changed";
 
 
 

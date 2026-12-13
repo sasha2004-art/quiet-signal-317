@@ -51,6 +51,9 @@ const {
   autoGameUrl,
   toggleReady,
   selectGame,
+  vote,
+  voteCounts,
+  myVote,
   launch,
   sendChat,
   setInGame,
@@ -169,6 +172,12 @@ async function copyInvite() {
 async function onSelect(gameId: string) {
   if (!isHost.value) return;
   await selectGame(gameId);
+}
+
+async function onVote(gameId: string) {
+  if (isHost.value) return;
+  await vote(gameId);
+  showToast("Голос учтён — хост увидит выбор");
 }
 
 async function onLaunch() {
@@ -340,7 +349,11 @@ onBeforeUnmount(() => {
         :games="games"
         :active-id="room.gameId"
         :can-select="isHost && !busy"
+        :votes="voteCounts"
+        :my-vote="myVote"
+        :can-vote="!isHost"
         @select="onSelect"
+        @vote="onVote"
       />
     </GFlex>
 

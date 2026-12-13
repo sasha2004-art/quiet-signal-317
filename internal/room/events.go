@@ -25,6 +25,7 @@ const (
 	EventGameExited        EventType = "game_exited"
 	EventUserInvited       EventType = "user_invited"
 	EventCatalogUpdated    EventType = "catalog_updated"
+	EventVoteChanged       EventType = "vote_changed"
 )
 
 type Event struct {
