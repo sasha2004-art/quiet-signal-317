@@ -54,6 +54,16 @@ test("create → join → game → ready → launch, F5 сохраняет со�
     await expect(host.page.getByTestId("launched-banner")).toBeVisible();
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
 
+    // «Продолжить» без оверлея должен вернуть в игру и запустить таймер.
+    await host.page
+      .getByTestId("launched-banner")
+      .getByRole("button", { name: "Продолжить" })
+      .click();
+    await expect(host.page.getByTestId("game-overlay")).toBeVisible();
+    const overlayTimer = host.page.getByTestId("overlay-timer");
+    const timerBefore = await overlayTimer.innerText();
+    await expect(overlayTimer).not.toHaveText(timerBefore, { timeout: 5000 });
+
     await guest.page.reload();
     await expect(guest.page.getByTestId("room-code")).toContainText(code);
     await expect(guest.page.getByTestId("launched-banner")).toBeVisible();
@@ -260,7 +270,7 @@ test("игра из каталога открывается в новой вкл
   }
 });
 
-test("гость голосует за игру, хост видит голос", async ({ browser }) => {
+test("гость голосует, голос виден хосту и переживает листание карточек", async ({ browser }) => {
   const host = await newPage(browser);
   const guest = await newPage(browser);
   try {
@@ -274,6 +284,13 @@ test("гость голосует за игру, хост видит голос"
     await voteButton.click();
     await expect(voteButton).toContainText("Мой голос");
     await expect(host.page.getByTestId("votes-dark-lands")).toContainText("1 голос");
+
+    // Хост листает колоду: смена активной игры не должна стирать голос.
+    await host.page.getByTestId("game-card-battle-arena").click();
+    await expect(host.page.getByTestId("game-card-battle-arena")).toHaveAttribute("data-pos", "0");
+    await expect(host.page.getByTestId("votes-dark-lands")).toContainText("1 голос");
+    await expect(guest.page.getByTestId("votes-dark-lands")).toContainText("1 голос");
+    await expect(guest.page.getByTestId("vote-battle-arena")).toBeVisible();
   } finally {
     await host.context.close();
     await guest.context.close();

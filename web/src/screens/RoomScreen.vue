@@ -12,6 +12,7 @@ import ChatPanel from "../components/ChatPanel.vue";
 import InviteModal from "../components/InviteModal.vue";
 import AddGameModal from "../components/AddGameModal.vue";
 import GameIframeModal from "../components/GameIframeModal.vue";
+import ThemeToggle from "../components/ThemeToggle.vue";
 import GAlert from "../components/gravity/GAlert.vue";
 import GBox from "../components/gravity/GBox.vue";
 import GCard from "../components/gravity/GCard.vue";
@@ -222,7 +223,14 @@ async function onLaunch() {
   }
 }
 
-function togglePauseGame() {
+async function togglePauseGame() {
+  if (!isSelfInGame.value) {
+    // Оверлей уже закрыт: «Продолжить» возвращает в игру. Таймер тикает
+    // только при inGame, поэтому одного overlayPaused здесь недостаточно.
+    overlayPaused.value = false;
+    await setInGame(true);
+    return;
+  }
   // Пауза — только локальный таймер: серверный inGame остаётся true,
   // иначе оверлей размонтируется и iframe закрывается.
   overlayPaused.value = !overlayPaused.value;
@@ -307,6 +315,8 @@ onBeforeUnmount(() => {
         </span>
 
         <GFlex alignItems="center" gap="spacing-2" style="flex-shrink: 0;">
+          <ThemeToggle />
+
           <GButton
             view="flat"
             size="l"
@@ -397,7 +407,9 @@ onBeforeUnmount(() => {
       >
         <GLabel theme="success" size="m">Игра запущена</GLabel>
         <GText variant="subheader-2">«{{ activeGame.title }}»</GText>
-        <GText variant="code-inline-2" color="secondary">{{ formattedTime() }}</GText>
+        <GText variant="code-inline-2" color="secondary" data-testid="launched-timer">
+          {{ formattedTime() }}
+        </GText>
         <GFlex alignItems="center" gap="spacing-2" style="margin-inline-start: auto;">
           <GButton view="outlined" size="l" @click="togglePauseGame">
             {{ isSelfInGame ? "Пауза" : "Продолжить" }}

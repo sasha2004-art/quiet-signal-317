@@ -77,7 +77,12 @@ function onOpenChange(open: boolean) {
         <GFlex alignItems="center" gap="spacing-2" style="min-width: 0;">
           <GLabel theme="success" size="s">В игре</GLabel>
           <GText as="h2" variant="subheader-2">{{ gameTitle || "Яндекс Игра" }}</GText>
-          <GText v-if="formattedTime" variant="code-inline-2" color="secondary">
+          <GText
+            v-if="formattedTime"
+            variant="code-inline-2"
+            color="secondary"
+            data-testid="overlay-timer"
+          >
             {{ formattedTime }}
           </GText>
           <span class="game-overlay__hint">

@@ -348,7 +348,7 @@ Payload-ы событий:
 | `participant_left` | `{pid, reason?: "removed_by_host", by?}` |
 | `status_changed` | `{pid, status}` |
 | `ready_changed` | `{pid, ready}` |
-| `game_changed` | `{gameId, prevGameId}` — сбросить ready/launch/votes |
+| `game_changed` | `{gameId, prevGameId}` — сбросить ready/launch, голоса сохранить |
 | `host_changed` | `{hostPid, prevHostPid}` |
 | `launched` | `{launchId, gameId, gameUrl, at}` |
 | `chat_message` | `ChatMessage` |
@@ -408,7 +408,8 @@ pending-список должны схлопываться по `inviteId`.
 - `launchReason` по порядку: «Ждём второго игрока» → «Выберите игру» → «Запускает хост»
   → «Ждём <имя>» → «Все готовы».
 - Хост меняет игру (`POST game`), гость голосует (`POST vote`). Смена игры сбрасывает
-  ready, launch и голоса; выбор игры — только хост.
+  ready и launch, но голоса сохраняются (в т.ч. при пролистывании карточек и запуске);
+  выбор игры — только хост.
 - Ready: `POST ready` с commandId; при `lost` кнопка disabled; при `not_connected` —
   показать ошибку.
 - Launch: guard `launching`, `canLaunch`; повторный click не должен открывать вторую

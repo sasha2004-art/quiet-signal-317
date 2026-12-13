@@ -6,6 +6,9 @@ import "@gravity-ui/uikit/styles/styles.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import App from "./App.vue";
+import { initTheme } from "./composables/useTheme";
+
+initTheme();
 
 setVeauryOptions({
   react: {

@@ -109,7 +109,8 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 	for _, item := range r.participants {
 		item.Ready = false
 		item.InGame = false
-		item.Vote = ""
+		// Голоса не сбрасываем: хост пролистывает карточки, и голос гостя
+		// за другую игру не должен исчезать от смены активной игры.
 		if item.GameTimes != nil {
 			item.GameTime = item.GameTimes[gameID]
 		} else {

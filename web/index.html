@@ -3,11 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>Яндекс Игры Комнаты</title>
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // Тема выставляется до Vue, чтобы не мигал светлый фон. Ключ — как в useTheme.ts.
+      try {
+        const saved = localStorage.getItem("theme");
+        const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.body.classList.add("g-root", dark ? "g-root_theme_dark" : "g-root_theme_light");
+        document.documentElement.style.colorScheme = dark ? "dark" : "light";
+      } catch {}
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
