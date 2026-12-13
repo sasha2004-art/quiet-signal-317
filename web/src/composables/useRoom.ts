@@ -39,6 +39,7 @@ const EVENT_TYPES: EventType[] = [
   "game_exited",
   "user_invited",
   "catalog_updated",
+  "vote_changed",
 ];
 
 interface JoinedPayload {
@@ -58,6 +59,11 @@ interface ReadyPayload {
   ready: boolean;
 }
 interface GamePayload {
+  gameId: string;
+}
+interface VotePayload {
+  pid: string;
+  name: string;
   gameId: string;
 }
 interface HostPayload {
@@ -122,6 +128,14 @@ export function useRoom(initial: Snapshot) {
   const self = computed(() => room.value.participants.find((p) => p.pid === you.value.pid));
   const isHost = computed(() => room.value.hostPid === you.value.pid);
   const activeGame = computed(() => games.value.find((g) => g.id === room.value.gameId));
+  const voteCounts = computed<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    for (const p of room.value.participants) {
+      if (p.vote) counts[p.vote] = (counts[p.vote] ?? 0) + 1;
+    }
+    return counts;
+  });
+  const myVote = computed(() => self.value?.vote ?? null);
   const readyCount = computed(
     () => room.value.participants.filter((p) => p.status === "connected" && p.ready).length
   );
@@ -267,6 +281,7 @@ export function useRoom(initial: Snapshot) {
         room.value.participants.forEach((p) => {
           p.ready = false;
           p.inGame = false;
+          p.vote = "";
           p.gameTime = p.gameTimes?.[game.gameId] ?? 0;
         });
         const title = games.value.find((g) => g.id === game.gameId)?.title ?? game.gameId;
@@ -331,6 +346,19 @@ export function useRoom(initial: Snapshot) {
       case "user_invited": {
         const inv = payload as unknown as InvitePayload;
         pushLog(ev.type, `${inv.fromName} пригласил ${inv.toUsername} в лобби`, "ok");
+        break;
+      }
+      case "vote_changed": {
+        const vote = payload as unknown as VotePayload;
+        const index = room.value.participants.findIndex((item) => item.pid === vote.pid);
+        const current = room.value.participants[index];
+        if (current) {
+          // Заменяем объект, а не мутируем поле: так computed с голосами
+          // гарантированно пересчитывается у всех клиентов.
+          room.value.participants[index] = { ...current, vote: vote.gameId };
+        }
+        const title = games.value.find((g) => g.id === vote.gameId)?.title ?? "игру";
+        pushLog(ev.type, `${vote.name} голосует за ${title}`, "ok");
         break;
       }
       case "catalog_updated": {
@@ -458,6 +486,11 @@ export function useRoom(initial: Snapshot) {
     );
   }
 
+  async function vote(gameId: string) {
+    if (!gameId || gameId === self.value?.vote) return;
+    await withBusy(() => api.vote(room.value.code, gameId, newCommandId()));
+  }
+
   async function launch(): Promise<string | undefined> {
     if (!isHost.value) return undefined;
     const result = await withBusy(() =>
@@ -543,6 +576,9 @@ export function useRoom(initial: Snapshot) {
     autoGameUrl,
     toggleReady,
     selectGame,
+    vote,
+    voteCounts,
+    myVote,
     launch,
     sendChat,
     setInGame,

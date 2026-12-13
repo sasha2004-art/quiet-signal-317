@@ -15,11 +15,27 @@ const props = defineProps<{
   games: readonly Game[];
   activeId: string | null;
   canSelect: boolean;
+  votes?: Record<string, number>;
+  myVote?: string | null;
+  canVote?: boolean;
 }>();
 
 const emit = defineEmits<{
   select: [gameId: string];
+  vote: [gameId: string];
 }>();
+
+function voteCount(gameId: string): number {
+  return props.votes?.[gameId] ?? 0;
+}
+
+function voteWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return "голос";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "голоса";
+  return "голосов";
+}
 
 const activeIndex = computed(() => {
   const idx = props.games.findIndex((game) => game.id === props.activeId);
@@ -214,14 +230,23 @@ onBeforeUnmount(() => {
             size="m"
             :selected="game.id === activeId"
             :aria-label="game.title"
-            :aria-disabled="!canSelect"
             v-bind="cardProps(game)"
             style="--g-card-background-color: var(--app-surface); --g-card-border-color: var(--app-border); --g-card-border-radius: var(--deck-card-radius);"
           >
             <GFlex direction="column" gap="spacing-3" padding="spacing-4">
               <GFlex alignItems="center" justifyContent="space-between" gap="spacing-2">
                 <GLabel theme="normal" size="xs">{{ game.genres[0] ?? "Игра" }}</GLabel>
-                <GLabel theme="normal" size="xs">2+ игрока</GLabel>
+                <GFlex alignItems="center" gap="spacing-1">
+                  <span
+                    v-if="voteCount(game.id) > 0"
+                    :data-testid="`votes-${game.id}`"
+                  >
+                    <GLabel theme="success" size="xs">
+                      {{ voteCount(game.id) }} {{ voteWord(voteCount(game.id)) }}
+                    </GLabel>
+                  </span>
+                  <GLabel theme="normal" size="xs">2+ игрока</GLabel>
+                </GFlex>
               </GFlex>
 
               <GBox
@@ -265,6 +290,17 @@ onBeforeUnmount(() => {
                     {{ game.description }}
                   </GText>
                 </div>
+
+                <GButton
+                  v-if="canVote && position(index) === 0"
+                  view="outlined"
+                  size="s"
+                  :disabled="myVote === game.id"
+                  :data-testid="`vote-${game.id}`"
+                  @click.stop="emit('vote', game.id)"
+                >
+                  {{ myVote === game.id ? "Мой голос" : "Голосовать" }}
+                </GButton>
               </GFlex>
             </GFlex>
           </GCard>
@@ -307,7 +343,11 @@ onBeforeUnmount(() => {
       <GText variant="body-1" color="hint">
         {{ focusIndex + 1 }} из {{ games.length }}
       </GText>
-      <GText v-if="!canSelect" variant="body-1" color="hint">· Игру выбирает хост</GText>
+      <GText v-if="canVote" variant="body-1" color="hint">
+        · Голосуйте за игру — хост увидит
+      </GText>
+      <GText v-else-if="!canSelect" variant="body-1" color="hint">· Игру выбирает хост</GText>
+      <GText v-else variant="body-1" color="hint">· Гости могут голосовать</GText>
     </GFlex>
   </section>
 </template>

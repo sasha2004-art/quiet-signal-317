@@ -9,7 +9,7 @@ BIN       ?= bin/room
 WEB_DIR   ?= web
 EMBED_DIR ?= internal/httpapi/dist
 
-.PHONY: help build web build-go run test vet fmt clean e2e e2e-install demo-video
+.PHONY: help build web build-go run test vet fmt clean e2e e2e-install demo-video test-video
 
 help:
 	@echo "make build   — собрать фронт и Go-бинарник"
@@ -17,6 +17,7 @@ help:
 	@echo "make test    — go vet + go test -race"
 	@echo "make e2e     — Playwright (2 контекста + offline)"
 	@echo "make demo-video — записать fallback-видео в docs/demo-fallback.mp4"
+	@echo "make test-video — записать видео ошибок/восстановления в docs/test-errors.mp4"
 	@echo "make web     — pnpm install + build + копирование в embed"
 	@echo "make clean   — удалить bin/, web/dist"
 
@@ -48,6 +49,9 @@ e2e: e2e-install
 
 demo-video: build
 	cd $(WEB_DIR) && node scripts/record-demo.mjs
+
+test-video: build
+	cd $(WEB_DIR) && node scripts/record-errors.mjs
 
 vet:
 	$(GO) vet ./...

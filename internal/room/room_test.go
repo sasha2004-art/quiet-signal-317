@@ -217,6 +217,41 @@ func TestHostCanRemoveLostParticipant(t *testing.T) {
 	}
 }
 
+func TestVoteDoesNotBumpVersionAndResetsOnGameChange(t *testing.T) {
+	t.Parallel()
+
+	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
+	if _, err := r.Join("p2", "Боря"); err != nil {
+		t.Fatal(err)
+	}
+	before := r.Snapshot().Version
+	if _, err := r.Vote("p2", "vote-1", "game-1"); err != nil {
+		t.Fatal(err)
+	}
+	state := r.Snapshot()
+	if state.Version != before {
+		t.Fatalf("vote bumped version: %d -> %d", before, state.Version)
+	}
+	var guest *Participant
+	for i := range state.Participants {
+		if state.Participants[i].PID == "p2" {
+			guest = &state.Participants[i]
+		}
+	}
+	if guest == nil || guest.Vote != "game-1" {
+		t.Fatalf("guest vote = %+v", guest)
+	}
+
+	if _, err := r.ChangeGame("p1", "game-change", "game-2", r.Snapshot().Version); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range r.Snapshot().Participants {
+		if p.Vote != "" {
+			t.Fatalf("vote %q not cleared on game change", p.Vote)
+		}
+	}
+}
+
 func TestLaunchMarksEveryoneInGame(t *testing.T) {
 	t.Parallel()
 

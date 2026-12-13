@@ -109,6 +109,7 @@ func (r *Room) ChangeGame(pid, commandID, gameID string, expectedVersion int64) 
 	for _, item := range r.participants {
 		item.Ready = false
 		item.InGame = false
+		item.Vote = ""
 		if item.GameTimes != nil {
 			item.GameTime = item.GameTimes[gameID]
 		} else {
@@ -164,6 +165,42 @@ func (r *Room) SetReady(pid, commandID string, ready bool) (CommandResult, error
 	res := CommandResult{Seq: ev.Seq, Version: r.version}
 	p.commands.put(commandID, res)
 	r.persistLocked()
+	return res, nil
+}
+
+// Vote фиксирует голос участника за игру. Голосование не меняет version:
+// это подсказка хосту, а не lock-состояние комнаты.
+func (r *Room) Vote(pid, commandID, gameID string) (CommandResult, error) {
+	if commandID == "" {
+		return CommandResult{}, ErrEmptyCommand
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lastActivity = r.now()
+
+	p := r.byPID[pid]
+	if p == nil {
+		return CommandResult{}, ErrNotMember
+	}
+	if res, ok := r.checkCommandLocked(p, commandID, "vote"); ok {
+		return res, nil
+	}
+	if gameID == "" {
+		return CommandResult{}, ErrNoGame
+	}
+
+	if p.Vote != gameID {
+		p.Vote = gameID
+		r.appendEventLocked(EventVoteChanged, pid, map[string]any{
+			"pid":    pid,
+			"name":   p.Name,
+			"gameId": gameID,
+		}, true)
+		r.persistLocked()
+	}
+
+	res := CommandResult{Seq: r.seq, Version: r.version}
+	p.commands.put(commandID, res)
 	return res, nil
 }
 

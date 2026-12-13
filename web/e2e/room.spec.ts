@@ -232,6 +232,39 @@ test("хост освобождает место потерявшего связ
   }
 });
 
+test("гость голосует за игру, хост видит голос", async ({ browser }) => {
+  const host = await newPage(browser);
+  const guest = await newPage(browser);
+  try {
+    const code = await createRoom(host.page);
+    await joinRoom(guest.page, code, "Боря");
+    await host.page.getByTestId("game-card-dark-lands").click();
+    await expect(host.page.getByTestId("game-card-dark-lands")).toHaveAttribute("data-pos", "0");
+
+    const voteButton = guest.page.getByTestId("vote-dark-lands");
+    await expect(voteButton).toBeVisible({ timeout: 10_000 });
+    await voteButton.click();
+    await expect(voteButton).toContainText("Мой голос");
+    await expect(host.page.getByTestId("votes-dark-lands")).toContainText("1 голос");
+  } finally {
+    await host.context.close();
+    await guest.context.close();
+  }
+});
+
+test("404 комнаты показывает понятную ошибку", async ({ browser }) => {
+  const host = await newPage(browser);
+  try {
+    // 404: открываем ссылку на несуществующую комнату
+    await host.page.goto("/?room=ZZZZZZZZ");
+    await host.page.getByTestId("name-input").fill("Аня");
+    await host.page.getByTestId("join-room-btn").click();
+    await expect(host.page.getByText(/Комнаты нет/)).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await host.context.close();
+  }
+});
+
 test("F5 хоста не передаёт роль в grace-периоде", async ({ browser }) => {  const host = await newPage(browser);
   const guest = await newPage(browser);
   try {

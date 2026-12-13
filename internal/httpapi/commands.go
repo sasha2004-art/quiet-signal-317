@@ -61,6 +61,41 @@ func (a *API) changeGame(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"seq": res.Seq, "version": res.Version})
 }
 
+func (a *API) voteGame(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		GameID    string `json:"gameId"`
+		CommandID string `json:"commandId"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "bad_request", "Некорректное тело запроса", nil, nil)
+		return
+	}
+	pid, ok := a.readPID(r)
+	if !ok {
+		writeAPIError(w, http.StatusUnauthorized, "unauthorized", "Нет идентификатора участника", nil, nil)
+		return
+	}
+	if !a.allow(pid) {
+		a.rateLimited(w)
+		return
+	}
+	rm, err := a.mgr.Get(r.PathValue("code"))
+	if err != nil {
+		a.writeRoomError(w, r, nil, pid, err)
+		return
+	}
+	if _, exists := a.catalog.Get(req.GameID); !exists {
+		writeAPIError(w, http.StatusBadRequest, "bad_request", "Неизвестная игра", nil, nil)
+		return
+	}
+	res, err := rm.Vote(pid, req.CommandID, req.GameID)
+	if err != nil {
+		a.writeCommandError(w, r, rm, pid, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"seq": res.Seq, "version": res.Version})
+}
+
 func (a *API) setReady(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Ready     bool   `json:"ready"`
