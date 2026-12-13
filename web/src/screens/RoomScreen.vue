@@ -150,6 +150,27 @@ const hint = computed(() => {
 const emptySlots = computed(() =>
   Math.max(0, room.value.maxParticipants - room.value.participants.length)
 );
+
+// Свободные места показываем по одному, а не стеной кнопок.
+const SLOT_REVEAL_MS = 80;
+const visibleEmptySlots = ref(0);
+let slotsTimer: number | undefined;
+
+function revealEmptySlots() {
+  window.clearTimeout(slotsTimer);
+  const target = emptySlots.value;
+  if (target <= visibleEmptySlots.value) {
+    visibleEmptySlots.value = target;
+    return;
+  }
+  visibleEmptySlots.value += 1;
+  if (visibleEmptySlots.value < target) {
+    slotsTimer = window.setTimeout(revealEmptySlots, SLOT_REVEAL_MS);
+  }
+}
+
+watch(emptySlots, revealEmptySlots, { immediate: true });
+
 const inviteUrl = computed(() => `${window.location.origin}/?room=${encodeURIComponent(room.value.code)}`);
 
 function showToast(message: string) {
@@ -242,6 +263,7 @@ function onChatOpenChange(open: boolean) {
 
 onBeforeUnmount(() => {
   window.clearTimeout(toastTimer);
+  window.clearTimeout(slotsTimer);
 });
 </script>
 
@@ -426,17 +448,21 @@ onBeforeUnmount(() => {
                 @remove="handleRemoveLost(p.pid)"
               />
 
-              <GButton
-                v-for="slot in emptySlots"
+              <span
+                v-for="slot in visibleEmptySlots"
                 :key="`empty-${slot}`"
-                view="outlined"
-                size="l"
-                aria-label="Пригласить игрока"
-                @click="copyInvite"
+                class="empty-slot"
               >
-                <GIcon name="plus" :size="16" class="has-label" />
-                Свободно
-              </GButton>
+                <GButton
+                  view="outlined"
+                  size="l"
+                  aria-label="Пригласить игрока"
+                  @click="copyInvite"
+                >
+                  <GIcon name="plus" :size="16" class="has-label" />
+                  Свободно
+                </GButton>
+              </span>
             </GFlex>
           </GFlex>
 
@@ -636,6 +662,22 @@ onBeforeUnmount(() => {
   z-index: 30;
   border-block-start: 1px solid var(--app-border);
   background: var(--app-surface);
+}
+
+.empty-slot {
+  animation: empty-slot-in 220ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+@keyframes empty-slot-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.94);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .topbar-hint {

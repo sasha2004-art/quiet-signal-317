@@ -1,10 +1,21 @@
-# Quiet Signal — Совместный запуск Яндекс Игр (Frutiger Metro)
+# Quiet Signal — Совместный запуск Яндекс Игр
 
 [![ci](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml/badge.svg)](https://github.com/sasha2004-art/quiet-signal-317/actions/workflows/ci.yml)
 
-Веб-платформа совместного запуска игр Яндекс Игр для друзей с полноценной синхронизацией состояния, встроенным оверлеем, чатом, Discord-like игровыми таймерами, персистентностью в SQLite и адаптивным **Frutiger Metro** дизайном.
+Веб-платформа совместного запуска игр Яндекс Игр для друзей: общая комната, выбор игры,
+готовность, синхронный запуск, чат, журнал событий, таймеры, живой каталог сессионных игр
+и персистентность в SQLite. Интерфейс — светлая тема в стиле Яндекс Игр (Gravity UI).
 
 **Публичное демо:** https://room.contestprod.ru
+
+## Видео
+
+[![Демо интерфейса: комната, выбор игры, запуск](docs/demo-preview.gif)](docs/demo-fallback.mp4)
+
+- [**Основное демо**](docs/demo-fallback.mp4) — 84 с: создание комнаты, вход по ссылке,
+  каталог, ready, запуск, оверлей, пауза, offline/reconnect, рестарт сервера.
+- [**Ошибки и восстановление**](docs/test-errors.mp4) — 78 с: 404 комнаты, `room_full`,
+  offline, F5 хоста, освобождение lost-места, рестарт сервера.
 
 ---
 
@@ -138,7 +149,7 @@ pnpm --dir web build       # Проверка типов TypeScript + Vite build
 # RESULT: room_survived_restart=1 chat_survived=1 game_survived=1
 ```
 
-Записать fallback-видео (нужен `ffmpeg`, свободный :8080):
+Видео уже записаны в `docs/`. Перезапись после изменения UI (нужен `ffmpeg`, свободный :8080):
 
 ```bash
 make demo-video   # → docs/demo-fallback.mp4 (happy path + offline + рестарт)
@@ -186,8 +197,8 @@ make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost,
 | Идемпотентность | `./scripts/verify.sh` | 100 дублей → `duplicates=0`, `divergence=0` |
 | Восстановление комнаты после рестарта | `./scripts/verify-persistence.sh` | `room_survived_restart=1`, `chat_survived=1` |
 | Восстановление SSE после offline | e2e «recoveryMs: 3 замера» | **4–8 мс** от возврата сети до синхронизации (3 замера); после рестарта сервера — **320 мс** |
-| Fallback-видео | `make demo-video` → `docs/demo-fallback.mp4` | 85 с, два окна рядом, offline и рестарт |
-| Видео ошибок | `make test-video` → `docs/test-errors.mp4` | 404, room_full, offline, F5, lost-seat, рестарт (скрипт готов, запись после UI) |
+| Fallback-видео | [`docs/demo-fallback.mp4`](docs/demo-fallback.mp4) | записано, 84 с, два окна, offline и рестарт |
+| Видео ошибок | [`docs/test-errors.mp4`](docs/test-errors.mp4) | записано, 78 с: 404, room_full, offline, F5, lost-seat, рестарт |
 | F5 без потери состояния | e2e «create → join → ... F5» | состояние, состав и игра совпадают |
 | Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 11 e2e зелёные |
 
