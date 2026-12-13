@@ -653,9 +653,13 @@ onBeforeUnmount(() => {
   display: inline-flex;
 }
 
+/*
+ * Док всегда идёт после контента, а не липнет к нижней кромке окна:
+ * на низких экранах sticky-футер перекрывал каталог и баннер запуска.
+ * На высоких окнах он и так оказывается внизу благодаря flex: 1 у main.
+ */
 .dock {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 30;
   border-block-start: 1px solid var(--app-border);
   background: var(--app-surface);
@@ -726,10 +730,6 @@ onBeforeUnmount(() => {
 @media (max-width: 900px) {
   .topbar-hint {
     display: none;
-  }
-
-  .dock {
-    position: static;
   }
 }
 
