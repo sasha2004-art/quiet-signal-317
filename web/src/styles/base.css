@@ -1,3 +1,35 @@
+@font-face {
+  font-family: "YS Text";
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Text";
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/text-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "YS Display";
+  src: url("https://yastatic.net/s3/home/fonts/ys/4/display-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
 *,
 *::before,
 *::after {
@@ -17,10 +49,11 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: "Trebuchet MS", "Segoe UI", Tahoma, system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 1.4;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
@@ -39,8 +72,8 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ink-black);
-  outline-offset: 3px;
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

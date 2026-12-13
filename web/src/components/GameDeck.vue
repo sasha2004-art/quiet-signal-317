@@ -64,7 +64,7 @@ function onCardClick(game: Game, pos: number) {
   window.clearTimeout(popTimer);
   popTimer = window.setTimeout(() => {
     popId.value = null;
-  }, 420);
+  }, 240);
 }
 
 function onWheel(event: WheelEvent) {
@@ -148,7 +148,9 @@ onBeforeUnmount(() => {
       aria-label="Предыдущая игра"
       @click="selectByIndex(activeIndex - 1)"
     >
-      ◀
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="15 18 9 12 15 6" />
+      </svg>
     </button>
 
     <div class="carousel-track">
@@ -169,7 +171,7 @@ onBeforeUnmount(() => {
       >
         <div class="card-header">
           <span class="card-genre">{{ game.genres[0] ?? "Игра" }}</span>
-          <span class="card-players">2+ ИГРОКА</span>
+          <span class="card-players">2+ игрока</span>
         </div>
 
         <div class="card-visual">
@@ -177,7 +179,10 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="card-footer">
-          <div class="card-title">{{ game.title }}</div>
+          <div class="card-title-row">
+            <div class="card-title">{{ game.title }}</div>
+            <span v-if="position(index) === 0" class="selected-pill">Выбрана</span>
+          </div>
           <div class="card-desc">{{ game.description }}</div>
         </div>
       </article>
@@ -190,7 +195,9 @@ onBeforeUnmount(() => {
       aria-label="Следующая игра"
       @click="selectByIndex(activeIndex + 1)"
     >
-      ▶
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
     </button>
 
     <p v-if="!canSelect" class="deck-hint">Игру выбирает хост</p>
@@ -207,14 +214,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 100%;
   min-height: 0;
-  perspective: 1200px;
   touch-action: pan-y;
 }
 
 .carousel-track {
   position: relative;
   width: 100%;
-  height: 410px;
+  height: 380px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -222,56 +228,24 @@ onBeforeUnmount(() => {
 
 .game-card {
   position: absolute;
-  width: 340px;
-  height: 365px;
+  width: 320px;
+  height: 350px;
   border-radius: var(--r-lg);
   cursor: pointer;
-  border: 4px solid var(--ink-black);
+  border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 22px;
+  padding: 18px;
   overflow: hidden;
   box-shadow:
-    0 18px 34px rgba(0, 0, 0, 0.28),
-    inset 0 3px 0 rgba(255, 255, 255, 0.65);
+    var(--shadow-md),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
   transition:
-    transform 0.62s var(--spring-card),
-    opacity 0.4s ease,
-    box-shadow 0.45s var(--spring-bounce),
-    filter 0.4s ease;
-}
-
-.game-card::before {
-  content: "";
-  position: absolute;
-  top: -35%;
-  left: -25%;
-  width: 150%;
-  height: 68%;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.6) 0%,
-    rgba(255, 255, 255, 0.14) 75%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  transform: rotate(-11deg);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.game-card::after {
-  content: "";
-  position: absolute;
-  right: -38px;
-  bottom: -38px;
-  width: 170px;
-  height: 170px;
-  border-radius: 50%;
-  border: 18px solid rgba(255, 255, 255, 0.22);
-  box-shadow: inset 0 0 0 12px rgba(18, 18, 18, 0.12);
-  pointer-events: none;
-  z-index: 1;
+    transform 0.3s var(--ease-out),
+    opacity 0.24s var(--ease-out),
+    border-color 0.2s var(--ease-out),
+    box-shadow 0.24s var(--ease-out);
 }
 
 .card-header {
@@ -284,23 +258,22 @@ onBeforeUnmount(() => {
 }
 
 .card-genre {
-  background: var(--ink-black);
-  color: #fff;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--muted);
   font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 5px 11px;
+  font-weight: 500;
+  padding: 4px 10px;
   border-radius: var(--r-pill);
 }
 
 .card-players {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--ink-black);
-  font-size: 12px;
-  font-weight: 900;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 500;
   padding: 4px 10px;
-  border: 2px solid var(--ink-black);
   border-radius: var(--r-pill);
   white-space: nowrap;
 }
@@ -312,31 +285,47 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 10px 0;
+  margin: 8px 0;
 }
 
 .card-footer {
   position: relative;
   z-index: 3;
-  background: rgba(255, 255, 255, 0.93);
-  border: 2.5px solid var(--ink-black);
-  border-radius: 16px;
-  padding: 12px 14px;
-  box-shadow: 0 4px 0 var(--ink-black);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .card-title {
-  font-size: 19px;
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.selected-pill {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--accent-ink);
+  background: var(--accent);
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
 }
 
 .card-desc {
-  font-size: 12px;
-  font-weight: 700;
-  color: #333;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -344,178 +333,137 @@ onBeforeUnmount(() => {
 }
 
 .game-card[data-pos="0"] {
-  transform: translateX(0) scale(1) rotate(0deg);
+  transform: translateX(0) scale(1);
   z-index: 30;
   opacity: 1;
-  filter: brightness(1);
+  border-color: rgba(255, 208, 13, 0.95);
   box-shadow:
-    0 26px 46px rgba(0, 0, 0, 0.36),
-    0 0 0 5px #fff,
-    inset 0 4px 0 rgba(255, 255, 255, 0.82);
+    var(--shadow-lg),
+    0 0 0 1px rgba(255, 208, 13, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-.game-card[data-pos="0"]:hover {
-  transform: translateX(0) translateY(-10px) scale(1.035);
-}
-
-.game-card[data-pos="0"]:active {
-  transform: translateX(0) translateY(-2px) scale(0.97);
+.game-card[data-pos="0"]:not(.is-guest):hover {
+  transform: translateX(0) translateY(-3px) scale(1.005);
+  box-shadow:
+    var(--shadow-lg),
+    0 0 0 1px rgba(255, 208, 13, 0.9),
+    0 24px 48px rgba(45, 45, 47, 0.18);
 }
 
 .game-card[data-pos="-1"] {
-  transform: translateX(-238px) translateY(4px) scale(0.81) rotate(-2.2deg);
+  transform: translateX(-296px) scale(0.84);
   z-index: 20;
-  opacity: 0.97;
-  filter: brightness(0.95);
+  opacity: 0.82;
 }
 
 .game-card[data-pos="1"] {
-  transform: translateX(238px) translateY(4px) scale(0.81) rotate(2.2deg);
+  transform: translateX(296px) scale(0.84);
   z-index: 20;
-  opacity: 0.97;
-  filter: brightness(0.95);
+  opacity: 0.82;
+}
+
+.game-card[data-pos="-1"]:not(.is-guest):hover {
+  opacity: 1;
+  transform: translateX(-296px) scale(0.86);
+}
+
+.game-card[data-pos="1"]:not(.is-guest):hover {
+  opacity: 1;
+  transform: translateX(296px) scale(0.86);
 }
 
 .game-card[data-pos="-2"] {
-  transform: translateX(-418px) translateY(10px) scale(0.64) rotate(-4deg);
+  transform: translateX(-460px) scale(0.72);
   z-index: 10;
-  opacity: 0.88;
-  filter: brightness(0.88);
+  opacity: 0.52;
 }
 
 .game-card[data-pos="2"] {
-  transform: translateX(418px) translateY(10px) scale(0.64) rotate(4deg);
+  transform: translateX(460px) scale(0.72);
   z-index: 10;
-  opacity: 0.88;
-  filter: brightness(0.88);
-}
-
-.game-card.is-wrapping {
-  opacity: 0.4 !important;
+  opacity: 0.52;
 }
 
 .game-card.is-guest {
   cursor: default;
 }
 
-@keyframes popSquash {
-  0% {
-    transform: scale(1);
-  }
-  30% {
-    transform: scale(1.13, 0.89);
-  }
-  60% {
-    transform: scale(0.95, 1.06);
-  }
-  100% {
-    transform: scale(1);
-  }
+.game-card.is-wrapping {
+  opacity: 0.4 !important;
 }
 
 .anim-pop {
-  animation: popSquash 0.42s var(--spring-bounce);
+  transform: translateX(0) scale(0.985) !important;
 }
 
 .nav-arrow {
   position: absolute;
-  top: 46%;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 40;
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
-  background: #fff;
-  border: 3px solid var(--ink-black);
-  box-shadow: 0 6px 0 var(--ink-black);
-  font-size: 20px;
-  font-weight: 900;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition:
-    transform 0.3s var(--spring-bounce),
-    box-shadow 0.2s ease;
+    background 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    transform 0.16s var(--ease-out);
 }
 
 .nav-arrow:hover {
-  background: #fff9d6;
-  transform: translateY(-4px) scale(1.1);
-  box-shadow: 0 9px 0 var(--ink-black);
+  background: var(--surface-2);
+  border-color: rgba(45, 45, 47, 0.24);
 }
 
 .nav-arrow:active {
-  transform: translateY(3px) scale(0.9);
-  box-shadow: 0 2px 0 var(--ink-black);
+  transform: translateY(-50%) scale(0.95);
 }
 
 .nav-prev {
-  left: max(20px, calc(50% - 560px));
+  left: max(20px, calc(50% - 460px));
 }
 
 .nav-next {
-  right: max(20px, calc(50% - 560px));
+  right: max(20px, calc(50% - 460px));
 }
 
 .deck-hint {
   position: absolute;
-  bottom: 4px;
+  bottom: 0;
   margin: 0;
   padding: 4px 12px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.75);
-  font-size: 11px;
-  font-weight: 800;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 @media (max-width: 960px) {
   .game-card {
     width: 260px;
-    height: 290px;
+    height: 300px;
   }
   .game-card[data-pos="-1"] {
-    transform: translateX(-165px) scale(0.8) rotate(-2deg);
+    transform: translateX(-175px) scale(0.84);
   }
   .game-card[data-pos="1"] {
-    transform: translateX(165px) scale(0.8) rotate(2deg);
+    transform: translateX(175px) scale(0.84);
   }
   .nav-prev {
-    left: 8px;
+    left: 12px;
   }
   .nav-next {
-    right: 8px;
-  }
-}
-
-@media (max-width: 768px) {
-  .stage {
-    height: 380px;
-    perspective: 800px;
-    margin-top: 10px;
-  }
-  .carousel-track {
-    height: 100%;
-  }
-  .game-card {
-    width: 240px;
-    height: 320px;
-    padding: 16px;
-  }
-  .game-card[data-pos="-1"] {
-    transform: translateX(-140px) scale(0.75) rotate(-4deg);
-  }
-  .game-card[data-pos="1"] {
-    transform: translateX(140px) scale(0.75) rotate(4deg);
-  }
-  .game-card[data-pos="-2"],
-  .game-card[data-pos="2"] {
-    opacity: 0;
-    pointer-events: none;
-  }
-  .nav-arrow {
-    display: none;
-  }
-  .card-title {
-    font-size: 17px;
-  }
-  .card-desc {
-    font-size: 11px;
+    right: 12px;
   }
 }
 </style>

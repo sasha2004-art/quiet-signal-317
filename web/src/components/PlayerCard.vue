@@ -19,9 +19,9 @@ const status = computed(() => {
 });
 
 const statusLabel = computed(() => {
-  if (props.participant.status === "lost") return "НЕТ СВЯЗИ";
-  if (props.participant.inGame) return "🎮 В ИГРЕ";
-  return props.participant.ready ? "ГОТОВ" : "В СЕТИ";
+  if (props.participant.status === "lost") return "Нет связи";
+  if (props.participant.inGame) return "🎮 В игре";
+  return props.participant.ready ? "Готов" : "В сети";
 });
 
 const gameTimerFormatted = computed(() => {
@@ -36,173 +36,186 @@ const avatar = computed(() => createSeededAvatar(`${props.roomCode}:${props.part
 
 <template>
   <div
-    class="user-frame"
+    class="user-card"
     :class="`status-${status}`"
     :data-testid="`participant-${participant.pid}`"
     :aria-label="`${participant.name}: ${statusLabel}`"
   >
-    <span v-if="isHost" class="host-badge" data-testid="host-badge">ХОСТ</span>
-    <span class="user-status-pill">{{ statusLabel }}</span>
-    <span v-if="gameTimerFormatted" class="game-timer-pill">⏱️ {{ gameTimerFormatted }}</span>
-
-    <div class="user-inner">
+    <div class="avatar-box">
       <PlayerAvatar :avatar="avatar" />
-      <span class="user-label">{{ isSelf ? "ВЫ" : participant.name }}</span>
+      <span class="status-dot" />
+    </div>
+
+    <div class="user-meta">
+      <div class="user-top-row">
+        <span class="user-label">{{ participant.name }}</span>
+        <span v-if="isSelf" class="self-tag">вы</span>
+        <span v-if="isHost" class="host-badge" data-testid="host-badge">ХОСТ</span>
+      </div>
+      <div class="user-status-row">
+        <span class="user-status-pill">{{ statusLabel }}</span>
+        <span v-if="gameTimerFormatted" class="game-timer-pill">⏱️ {{ gameTimerFormatted }}</span>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.user-frame {
-  width: 116px;
-  height: 116px;
-  border-radius: 22px;
-  padding: 8px;
-  position: relative;
+.user-card {
+  min-width: 158px;
+  height: 62px;
+  border-radius: 14px;
+  padding: 8px 12px 8px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 10px;
   transition:
-    transform 0.36s var(--spring-bounce),
-    box-shadow 0.25s ease;
+    border-color 0.2s var(--ease-out),
+    background 0.2s var(--ease-out);
 }
 
-.user-frame:hover {
-  transform: translateY(-5px) scale(1.04) rotate(-1deg);
+.user-card.status-ready {
+  border-color: rgba(31, 200, 82, 0.4);
+  background: linear-gradient(135deg, rgba(31, 200, 82, 0.08) 0%, var(--surface-2) 75%);
 }
 
-.status-ready {
-  background: linear-gradient(180deg, #3df24f 0%, var(--ready) 100%);
-  border: 2.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--ready-dark),
-    0 9px 0 var(--ink-black),
-    inset 0 3px 2px rgba(255, 255, 255, 0.75);
+.user-card.status-ingame {
+  border-color: rgba(107, 88, 255, 0.4);
+  background: linear-gradient(135deg, rgba(107, 88, 255, 0.08) 0%, var(--surface-2) 75%);
 }
 
-.status-ingame {
-  background: linear-gradient(180deg, #00e5ff 0%, #00b0ff 100%);
-  border: 2.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 #0081cb,
-    0 9px 0 var(--ink-black),
-    inset 0 3px 2px rgba(255, 255, 255, 0.75);
+.user-card.status-offline {
+  border-color: var(--danger-border);
+  background: linear-gradient(135deg, rgba(255, 53, 51, 0.06) 0%, var(--surface-2) 75%);
 }
 
-.status-connected {
-  background: linear-gradient(180deg, #f9fc49 0%, var(--connected) 100%);
-  border: 2.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--connected-dark),
-    0 9px 0 var(--ink-black),
-    inset 0 3px 2px rgba(255, 255, 255, 0.75);
+.avatar-box {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 2px;
+  flex-shrink: 0;
 }
 
-.status-offline {
-  background: linear-gradient(180deg, #d2d5db 0%, var(--lost) 100%);
-  border: 2.5px solid var(--ink-black);
-  box-shadow:
-    0 6px 0 var(--lost-dark),
-    0 9px 0 var(--ink-black),
-    inset 0 3px 2px rgba(255, 255, 255, 0.65);
+.status-ready .avatar-box {
+  border-color: rgba(31, 200, 82, 0.45);
 }
 
-.user-inner {
-  width: 100%;
-  height: 100%;
-  border-radius: 14px;
-  border: 2px solid var(--ink-black);
-  background: linear-gradient(160deg, #e0b4e8 0%, #bc7cc7 100%);
-  box-shadow:
-    inset 0 4px 8px rgba(0, 0, 0, 0.22),
-    inset 0 -2px 0 rgba(255, 255, 255, 0.45);
+.status-ingame .avatar-box {
+  border-color: rgba(107, 88, 255, 0.45);
+}
+
+.status-offline .avatar-box {
+  border-color: rgba(255, 53, 51, 0.35);
+}
+
+.status-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-2);
+  background: var(--connected);
+}
+
+.status-ready .status-dot {
+  background: var(--ready);
+}
+
+.status-ingame .status-dot {
+  background: var(--violet);
+}
+
+.status-offline .status-dot {
+  background: var(--lost-alert);
+}
+
+.user-meta {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 4px 5px 5px;
-  position: relative;
-  overflow: hidden;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
 }
 
-.user-inner::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 40%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0));
-  pointer-events: none;
-  z-index: 2;
+.user-top-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 
 .user-label {
-  position: relative;
-  z-index: 3;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  color: var(--ink-black);
-  text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.86);
-  border: 1.5px solid var(--ink-black);
-  padding: 1px 7px;
-  border-radius: 8px;
-  max-width: 100%;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 96px;
+}
+
+.self-tag {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--surface-3);
+  padding: 1px 5px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.host-badge {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.user-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .user-status-pill {
-  position: absolute;
-  top: -11px;
-  right: -8px;
-  background: var(--ink-black);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 800;
-  padding: 3px 7px;
-  border-radius: var(--r-pill);
-  border: 2px solid #fff;
-  z-index: 6;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--faint);
   white-space: nowrap;
 }
 
 .game-timer-pill {
-  position: absolute;
-  bottom: -10px;
-  background: #00e5ff;
-  color: #0a0e17;
-  font-size: 10px;
-  font-weight: 900;
-  padding: 2px 7px;
-  border-radius: 10px;
-  border: 1.5px solid #0a0e17;
-  z-index: 6;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--violet);
+  background: var(--violet-soft);
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
   white-space: nowrap;
 }
 
-.host-badge {
-  position: absolute;
-  top: -11px;
-  left: -8px;
-  background: var(--accent);
-  color: var(--ink-black);
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  padding: 3px 7px;
-  border-radius: var(--r-pill);
-  border: 2px solid var(--ink-black);
-  z-index: 6;
+.status-ready .user-status-pill {
+  color: var(--ready-dark);
 }
 
-@media (max-width: 960px) {
-  .user-frame {
-    width: 92px;
-    height: 92px;
-  }
+.status-ingame .user-status-pill {
+  color: var(--violet);
+}
+
+.status-offline .user-status-pill {
+  color: var(--danger-text);
 }
 </style>

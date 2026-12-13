@@ -89,47 +89,61 @@ function handleJoin() {
     <MetroBackground :games="[]" :active-index="0" />
 
     <main class="home-card">
-      <header class="home-header">
-        <div class="eyebrow-pill">
-          <span class="dot" />
-          <span>ЯНДЕКС ИГРЫ · КОМНАТА ДЛЯ ДРУЗЕЙ</span>
+      <div class="brand-header">
+        <div class="brand-badge">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M6.5 7h11a4.5 4.5 0 0 1 4.44 5.24l-.68 4.06a3 3 0 0 1-5.08 1.62L14 15.75h-4l-2.18 2.17a3 3 0 0 1-5.08-1.62l-.68-4.06A4.5 4.5 0 0 1 6.5 7zm1.5 3v1.5H6.5V13H8v1.5h1.5V13H11v-1.5H9.5V10H8zm7.25.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2.5 1.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"
+              />
+            </svg>
+          </span>
+          <span class="brand-name">Яндекс Игры</span>
+          <span class="brand-sep">·</span>
+          <span class="brand-sub">Комната для друзей</span>
         </div>
+        <div class="brand-right">
+          <button type="button" class="auth-chip" @click="authModalOpen = true">
+            👤 {{ currentUser ? currentUser.name : "Вход / Регистрация" }}
+          </button>
+          <span class="status-indicator">
+            <span class="status-dot" />
+            Онлайн
+          </span>
+        </div>
+      </div>
 
-        <button type="button" class="auth-top-btn" @click="authModalOpen = true">
-          <span class="user-icon">👤</span>
-          <span>{{ currentUser ? currentUser.name : 'ВХОД / РЕГ' }}</span>
-        </button>
-      </header>
-
-      <h1>ВО ЧТО ИГРАЕМ?</h1>
+      <h1>Во что играем?</h1>
       <p class="lead">
-        Создайте комнату, отправьте ссылку другу, выберите игру и стартуйте синхронно. При обрыве
-        связи состояние восстановится автоматически.
+        Создайте комнату, отправьте ссылку другу, выберите игру из каталога и начните сессию
+        синхронно. При обрыве связи состояние восстановится автоматически.
       </p>
 
       <div class="home-grid">
-        <section class="metro-panel">
+        <section class="action-panel">
+          <div class="panel-head">
+            <span class="panel-title">Новая комната</span>
+            <span class="panel-tag">Хост</span>
+          </div>
           <label class="field">
-            <span>Ваше имя (до 24 символов)</span>
+            <span>Ваше имя</span>
             <input
               v-model="name"
               data-testid="name-input"
               type="text"
-              placeholder="Аня"
+              placeholder="Например, Аня"
               maxlength="24"
               autocomplete="nickname"
               :disabled="loading"
               @keydown.enter="handleCreate"
             />
           </label>
-
           <label class="persistent-checkbox">
             <input v-model="isPersistent" type="checkbox" :disabled="loading" />
             <span>💾 Постоянная комната (с сохранением прогресса)</span>
           </label>
-
           <button
-            class="bouncy-cta primary"
+            class="cta-btn primary"
             data-testid="create-room-btn"
             type="button"
             :disabled="loading"
@@ -139,12 +153,17 @@ function handleJoin() {
           </button>
         </section>
 
-        <section class="metro-panel">
+        <section class="action-panel">
+          <div class="panel-head">
+            <span class="panel-title">Подключиться к другу</span>
+            <span class="panel-tag">По коду</span>
+          </div>
           <label class="field">
-            <span>Войти по коду или ссылке</span>
+            <span>Код комнаты или ссылка</span>
             <input
               :value="code"
               data-testid="code-input"
+              class="code-field"
               type="text"
               placeholder="K7M2QX9P"
               inputmode="text"
@@ -155,7 +174,7 @@ function handleJoin() {
             />
           </label>
           <button
-            class="bouncy-cta secondary"
+            class="cta-btn secondary"
             data-testid="join-room-btn"
             type="button"
             :disabled="loading"
@@ -170,17 +189,19 @@ function handleJoin() {
         {{ localError || error }}
       </p>
 
-      <p class="incognito-tip">
-        Подсказка для демо: второго игрока открывайте в окне <strong>Инкогнито</strong> или во
-        втором профиле браузера.
-      </p>
-
-      <AuthModal
-        v-if="authModalOpen"
-        @authenticated="(u) => { currentUser = u; name = u.name; }"
-        @close="authModalOpen = false"
-      />
+      <footer class="home-footer">
+        <span>
+          Второго участника для проверки открывайте в окне <strong>Инкогнито</strong> или другом
+          профиле браузера.
+        </span>
+      </footer>
     </main>
+
+    <AuthModal
+      v-if="authModalOpen"
+      @authenticated="(u) => { currentUser = u; name = u.name; }"
+      @close="authModalOpen = false"
+    />
   </div>
 </template>
 
@@ -192,214 +213,297 @@ function handleJoin() {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 28px;
+  padding: 24px;
 }
 
 .home-card {
   position: relative;
   z-index: 10;
-  width: min(860px, 100%);
-  background: rgba(255, 253, 247, 0.92);
-  backdrop-filter: blur(8px);
-  border: 4px solid var(--ink-black);
-  border-radius: 32px;
-  padding: 34px 36px;
+  width: min(760px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 32px;
   box-shadow:
-    0 14px 0 rgba(18, 18, 18, 0.24),
-    inset 0 4px 0 #fff;
+    var(--shadow-lg),
+    0 1px 0 rgba(255, 255, 255, 0.8) inset;
 }
 
-.home-header {
+.brand-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 20px;
 }
 
-.eyebrow-pill {
+.brand-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-badge {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: var(--ink-black);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  padding: 6px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 12px 5px 6px;
   border-radius: var(--r-pill);
 }
 
-.eyebrow-pill .dot {
-  width: 9px;
-  height: 9px;
+.brand-mark {
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  background: var(--ready);
-  box-shadow: 0 0 8px var(--ready);
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.auth-top-btn {
+.brand-name {
+  font-weight: 500;
+}
+
+.brand-sep {
+  color: var(--faint);
+}
+
+.brand-sub {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.auth-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.16s var(--ease-out);
+}
+
+.auth-chip:hover {
+  background: var(--accent-hover);
+}
+
+.status-indicator {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #00e5ff;
-  color: var(--ink-black);
-  border: 2.5px solid var(--ink-black);
-  border-radius: var(--r-pill);
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 900;
-  cursor: pointer;
-  box-shadow: 0 4px 0 var(--ink-black);
-  transition: transform 0.2s;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
-.auth-top-btn:hover {
-  transform: translateY(-2px);
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ready);
+  box-shadow: 0 0 0 3px rgba(31, 200, 82, 0.16);
 }
 
 h1 {
-  font-size: 42px;
-  font-weight: 900;
-  line-height: 1.05;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1.15;
   letter-spacing: -0.02em;
-  margin-bottom: 10px;
+  color: var(--text);
+  margin-bottom: 8px;
 }
 
 .lead {
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--muted);
-  max-width: 60ch;
+  max-width: 62ch;
+  line-height: 1.5;
   margin-bottom: 24px;
 }
 
 .home-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 14px;
 }
 
-.metro-panel {
-  background: #fff;
-  border: 3px solid var(--ink-black);
-  border-radius: 22px;
-  padding: 20px;
+.action-panel {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 6px 0 var(--ink-black);
+  transition:
+    border-color 0.2s var(--ease-out),
+    background 0.2s var(--ease-out);
+}
+
+.action-panel:focus-within {
+  background: #ffffff;
+  border-color: rgba(255, 208, 13, 0.75);
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-title {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.panel-tag {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  background: var(--surface-3);
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
 }
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .field input {
-  height: 46px;
-  padding: 0 14px;
-  border: 2.5px solid var(--ink-black);
-  border-radius: 14px;
-  background: #fffdf5;
-  font-size: 16px;
-  font-weight: 800;
+  height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 400;
   transition:
-    transform 0.25s var(--spring-bounce),
-    box-shadow 0.2s ease;
+    border-color 0.16s var(--ease-out),
+    box-shadow 0.16s var(--ease-out);
+}
+
+.field input::placeholder {
+  color: var(--faint);
+}
+
+.field input.code-field {
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  font-weight: 500;
 }
 
 .field input:focus {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 0 var(--ink-black);
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(255, 208, 13, 0.3);
 }
 
 .persistent-checkbox {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--ink-black);
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
   cursor: pointer;
   user-select: none;
 }
 
 .persistent-checkbox input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--ink-black);
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
-.bouncy-cta {
-  height: 48px;
-  border-radius: 16px;
-  border: 3px solid var(--ink-black);
-  font-size: 15px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  box-shadow:
-    0 5px 0 var(--ink-black),
-    inset 0 3px 0 rgba(255, 255, 255, 0.5);
+.cta-btn {
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 14.5px;
+  font-weight: 500;
   transition:
-    transform 0.3s var(--spring-bounce),
-    box-shadow 0.2s ease;
+    background 0.16s var(--ease-out),
+    border-color 0.16s var(--ease-out),
+    transform 0.12s var(--ease-out),
+    opacity 0.16s var(--ease-out);
 }
 
-.bouncy-cta.primary {
-  background: linear-gradient(180deg, #ff4757 0%, #d90429 100%);
-  color: #fff;
-  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+.cta-btn.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
-.bouncy-cta.secondary {
-  background: linear-gradient(180deg, #ffe853 0%, #ffb800 100%);
-  color: var(--ink-black);
+.cta-btn.primary:not(:disabled):hover {
+  background: var(--accent-hover);
 }
 
-.bouncy-cta:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
+.cta-btn.secondary {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
 }
 
-.bouncy-cta:not(:disabled):hover {
-  transform: translateY(-4px) scale(1.03);
-  box-shadow:
-    0 9px 0 var(--ink-black),
-    inset 0 3px 0 rgba(255, 255, 255, 0.55);
+.cta-btn.secondary:not(:disabled):hover {
+  background: var(--surface-2);
+  border-color: rgba(45, 45, 47, 0.24);
 }
 
-.bouncy-cta:not(:disabled):active {
-  transform: translateY(3px) scale(0.96);
-  box-shadow: 0 2px 0 var(--ink-black);
+.cta-btn:not(:disabled):active {
+  transform: scale(0.985);
+}
+
+.cta-btn:disabled {
+  opacity: 0.5;
 }
 
 .error-banner {
   margin-top: 16px;
   padding: 10px 14px;
-  border-radius: 14px;
-  background: #ff2a3c;
-  color: #fff;
-  border: 2.5px solid var(--ink-black);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border: 1px solid var(--danger-border);
   font-size: 13px;
-  font-weight: 900;
-  box-shadow: 0 4px 0 var(--ink-black);
+  font-weight: 400;
 }
 
-.incognito-tip {
-  margin-top: 18px;
-  font-size: 13px;
-  font-weight: 700;
+.home-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+.home-footer strong {
   color: var(--muted);
+  font-weight: 500;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 680px) {
+  .home-card {
+    padding: 22px;
+  }
   .home-grid {
     grid-template-columns: 1fr;
   }

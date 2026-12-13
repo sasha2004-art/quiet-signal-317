@@ -9,57 +9,55 @@ export interface GameVisualTheme {
 
 const THEMES_BY_ID: Record<string, GameVisualTheme> = {
   "dark-lands": {
-    cardGradient: "linear-gradient(155deg, #ff2a3c 0%, #c90432 100%)",
-    accent: "#ff2a3c",
+    cardGradient: "linear-gradient(165deg, #fff0f1 0%, #ffffff 58%)",
+    accent: "#e32b3a",
     bgGradient: [
-      "radial-gradient(circle at 26% 48%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 44%)",
-      "radial-gradient(circle at 78% 22%, rgba(255, 0, 76, 0.45) 0%, transparent 52%)",
-      "linear-gradient(135deg, #ff8da1 0%, #ff4763 52%, #d90429 100%)",
+      "radial-gradient(circle at 50% 30%, rgba(255, 53, 51, 0.1) 0%, transparent 52%)",
+      "radial-gradient(circle at 84% 14%, rgba(255, 208, 13, 0.12) 0%, transparent 42%)",
+      "linear-gradient(180deg, #f4f4f6 0%, #f0f1f4 100%)",
     ].join(", "),
     ornamentRot: 0,
   },
   "battle-arena": {
-    cardGradient: "linear-gradient(155deg, #fff033 0%, #f5b800 100%)",
-    accent: "#ffae00",
+    cardGradient: "linear-gradient(165deg, #fff8dc 0%, #ffffff 58%)",
+    accent: "#edb200",
     bgGradient: [
-      "radial-gradient(circle at 22% 52%, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0) 44%)",
-      "radial-gradient(circle at 78% 20%, rgba(255, 166, 0, 0.48) 0%, transparent 50%)",
-      "linear-gradient(135deg, #fff066 0%, #ffd014 55%, #ff9d00 100%)",
+      "radial-gradient(circle at 50% 30%, rgba(255, 208, 13, 0.18) 0%, transparent 52%)",
+      "radial-gradient(circle at 16% 20%, rgba(255, 53, 51, 0.05) 0%, transparent 42%)",
+      "linear-gradient(180deg, #f4f4f6 0%, #f0f1f4 100%)",
     ].join(", "),
-    ornamentRot: 28,
+    ornamentRot: 12,
   },
   "knights-princesses": {
-    cardGradient: "linear-gradient(155deg, #1ff2ff 0%, #00a6d6 100%)",
-    accent: "#00b4d8",
+    cardGradient: "linear-gradient(165deg, #eaf6ff 0%, #ffffff 58%)",
+    accent: "#0690ff",
     bgGradient: [
-      "radial-gradient(circle at 24% 48%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0) 45%)",
-      "radial-gradient(circle at 80% 24%, rgba(0, 145, 255, 0.42) 0%, transparent 52%)",
-      "linear-gradient(135deg, #8df9ff 0%, #1fd6ff 52%, #0088cc 100%)",
+      "radial-gradient(circle at 50% 30%, rgba(6, 144, 255, 0.12) 0%, transparent 52%)",
+      "radial-gradient(circle at 82% 20%, rgba(107, 88, 255, 0.08) 0%, transparent 44%)",
+      "linear-gradient(180deg, #f4f4f6 0%, #f0f1f4 100%)",
     ].join(", "),
-    ornamentRot: -26,
+    ornamentRot: -12,
   },
 };
 
 const FALLBACK_THEMES: readonly [GameVisualTheme, ...GameVisualTheme[]] = [
   {
-    cardGradient: "linear-gradient(155deg, #2ee63e 0%, #12a820 100%)",
-    accent: "#19c92a",
+    cardGradient: "linear-gradient(165deg, #eefcf1 0%, #ffffff 58%)",
+    accent: "#14ac42",
     bgGradient: [
-      "radial-gradient(circle at 24% 50%, rgba(247, 255, 214, 0.76) 0%, rgba(255, 255, 255, 0) 45%)",
-      "radial-gradient(circle at 78% 22%, rgba(0, 179, 60, 0.42) 0%, transparent 50%)",
-      "linear-gradient(135deg, #b8ff5c 0%, #44e038 54%, #0f9d25 100%)",
+      "radial-gradient(circle at 50% 30%, rgba(31, 200, 82, 0.1) 0%, transparent 52%)",
+      "linear-gradient(180deg, #f4f4f6 0%, #f0f1f4 100%)",
     ].join(", "),
-    ornamentRot: -52,
+    ornamentRot: -20,
   },
   {
-    cardGradient: "linear-gradient(155deg, #ff9666 0%, #e06d44 100%)",
-    accent: "#ff6b35",
+    cardGradient: "linear-gradient(165deg, #f3f0ff 0%, #ffffff 58%)",
+    accent: "#6b58ff",
     bgGradient: [
-      "radial-gradient(circle at 25% 50%, rgba(255, 250, 224, 0.74) 0%, rgba(255, 255, 255, 0) 45%)",
-      "radial-gradient(circle at 76% 20%, rgba(255, 84, 0, 0.42) 0%, transparent 50%)",
-      "linear-gradient(135deg, #ffc399 0%, #ff8c52 54%, #d94e28 100%)",
+      "radial-gradient(circle at 50% 30%, rgba(107, 88, 255, 0.1) 0%, transparent 52%)",
+      "linear-gradient(180deg, #f4f4f6 0%, #f0f1f4 100%)",
     ].join(", "),
-    ornamentRot: 52,
+    ornamentRot: 20,
   },
 ];
 
