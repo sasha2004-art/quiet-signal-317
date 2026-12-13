@@ -154,25 +154,8 @@ const emptySlots = computed(() =>
   Math.max(0, room.value.maxParticipants - room.value.participants.length)
 );
 
-// Свободные места показываем по одному, а не стеной кнопок.
-const SLOT_REVEAL_MS = 80;
-const visibleEmptySlots = ref(0);
-let slotsTimer: number | undefined;
-
-function revealEmptySlots() {
-  window.clearTimeout(slotsTimer);
-  const target = emptySlots.value;
-  if (target <= visibleEmptySlots.value) {
-    visibleEmptySlots.value = target;
-    return;
-  }
-  visibleEmptySlots.value += 1;
-  if (visibleEmptySlots.value < target) {
-    slotsTimer = window.setTimeout(revealEmptySlots, SLOT_REVEAL_MS);
-  }
-}
-
-watch(emptySlots, revealEmptySlots, { immediate: true });
+// Одна кнопка «Свободно» вместо стены одинаковых слотов.
+const hasEmptySlots = computed(() => emptySlots.value > 0);
 
 const inviteUrl = computed(() => `${window.location.origin}/?room=${encodeURIComponent(room.value.code)}`);
 
@@ -273,7 +256,6 @@ function onChatOpenChange(open: boolean) {
 
 onBeforeUnmount(() => {
   window.clearTimeout(toastTimer);
-  window.clearTimeout(slotsTimer);
 });
 </script>
 
@@ -463,14 +445,15 @@ onBeforeUnmount(() => {
               />
 
               <span
-                v-for="slot in visibleEmptySlots"
-                :key="`empty-${slot}`"
+                v-if="hasEmptySlots"
+                :key="room.participants.length"
                 class="empty-slot"
               >
                 <GButton
                   view="outlined"
                   size="l"
                   aria-label="Пригласить игрока"
+                  :title="`Свободных мест: ${emptySlots}`"
                   @click="copyInvite"
                 >
                   <GIcon name="plus" :size="16" class="has-label" />
