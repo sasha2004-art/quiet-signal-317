@@ -9,7 +9,7 @@
 ```bash
 cp .env.example .env
 # Для стабильного демо без Wi-Fi:
-#   CATALOG_SOURCE=static   (3 игры из встроенного snapshot)
+#   CATALOG_SOURCE=static   (8 игр из встроенного snapshot, включая спарсенные)
 #   AUTH_ENABLED=false      (вход по ссылке, без Яндекс ID)
 # Для живой витрины: CATALOG_SOURCE=yandex (теги 177/957)
 make build && make run          # http://127.0.0.1:8080
