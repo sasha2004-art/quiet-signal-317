@@ -13,6 +13,7 @@ import GCheckbox from "../components/gravity/GCheckbox.vue";
 import GIcon from "../components/gravity/GIcon.vue";
 import GText from "../components/gravity/GText.vue";
 import GTextInput from "../components/gravity/GTextInput.vue";
+import ThemeToggle from "../components/ThemeToggle.vue";
 import type { MyRoom } from "../api/types";
 import { api } from "../api/client";
 import { useAuth } from "../composables/useAuth";
@@ -165,6 +166,8 @@ function resumeRoom(room: MyRoom) {
         </GFlex>
 
         <GFlex alignItems="center" gap="spacing-2" style="min-width: 0;">
+          <ThemeToggle />
+
           <GButton
             v-if="authEnabled && !currentUser"
             view="outlined"

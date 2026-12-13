@@ -8,6 +8,9 @@ import GAlert from "./components/gravity/GAlert.vue";
 import { api, ApiError } from "./api/client";
 import type { Snapshot } from "./api/types";
 import { useAuth } from "./composables/useAuth";
+import { useTheme } from "./composables/useTheme";
+
+const { theme } = useTheme();
 
 const STORAGE_NAME = "lastName";
 const STORAGE_CODE = "lastRoomCode";
@@ -214,7 +217,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <GThemeProvider theme="light">
+  <GThemeProvider :theme="theme">
     <div class="app-root">
       <RoomScreen v-if="snapshot" :key="snapshot.room.code" :initial="snapshot" @leave="leaveRoom" />
       <HomeScreen

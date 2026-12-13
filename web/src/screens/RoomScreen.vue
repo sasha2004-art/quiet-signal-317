@@ -12,6 +12,7 @@ import ChatPanel from "../components/ChatPanel.vue";
 import InviteModal from "../components/InviteModal.vue";
 import AddGameModal from "../components/AddGameModal.vue";
 import GameIframeModal from "../components/GameIframeModal.vue";
+import ThemeToggle from "../components/ThemeToggle.vue";
 import GAlert from "../components/gravity/GAlert.vue";
 import GBox from "../components/gravity/GBox.vue";
 import GCard from "../components/gravity/GCard.vue";
@@ -307,6 +308,8 @@ onBeforeUnmount(() => {
         </span>
 
         <GFlex alignItems="center" gap="spacing-2" style="flex-shrink: 0;">
+          <ThemeToggle />
+
           <GButton
             view="flat"
             size="l"
