@@ -603,41 +603,37 @@ func TestAvatarsInSnapshotAndUpdate(t *testing.T) {
 	}
 }
 
-func TestLaunchIgnoresLostParticipants(t *testing.T) {
+func TestLaunchWithOfflineParticipant(t *testing.T) {
 	t.Parallel()
 	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
 	if _, err := r.Join("p2", "Боря"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.Join("p3", "Вера"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ChangeGame("p1", "g1", "dark-lands", r.Snapshot().Version); err != nil {
 		t.Fatal(err)
 	}
 
-	// Боря закрыл вкладку: его готовность больше не блокирует запуск.
+	// Боря закрыл вкладку: его неготовность больше не блокирует запуск,
+	// даже если хост остался единственным игроком в сети.
 	r.mu.Lock()
 	r.byPID["p2"].Status = StatusLost
 	r.byPID["p2"].Ready = false
 	r.mu.Unlock()
 
-	for _, pid := range []string{"p1", "p3"} {
-		if _, err := r.SetReady(pid, "ready-"+pid, true); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := r.SetReady("p1", "ready-p1", true); err != nil {
+		t.Fatal(err)
 	}
 	res, err := r.LaunchGame("p1", "launch-1", r.Snapshot().Version, "https://example.test/game")
 	if err != nil {
-		t.Fatalf("launch without lost participant: %v", err)
+		t.Fatalf("launch with offline participant: %v", err)
 	}
 	if launch, ok := res.Data.(Launch); !ok || launch.LaunchID == "" {
 		t.Fatalf("bad launch result: %#v", res.Data)
 	}
 
 	state := r.Snapshot()
-	if len(state.Participants) != 3 {
-		t.Fatalf("participants = %d, want 3", len(state.Participants))
+	if len(state.Participants) != 2 {
+		t.Fatalf("participants = %d, want 2", len(state.Participants))
 	}
 	for _, p := range state.Participants {
 		if p.PID == "p2" {
@@ -677,25 +673,18 @@ func TestLaunchIgnoresLostParticipants(t *testing.T) {
 	}
 }
 
-func TestLaunchNeedsTwoConnectedPlayers(t *testing.T) {
+func TestLaunchNeedsSecondParticipant(t *testing.T) {
 	t.Parallel()
 	r := newRoom("TESTCODE", "p1", "Аня", 8, false, time.Now)
-	if _, err := r.Join("p2", "Боря"); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := r.ChangeGame("p1", "g1", "dark-lands", r.Snapshot().Version); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.SetReady("p1", "r1", true); err != nil {
 		t.Fatal(err)
 	}
-	r.mu.Lock()
-	r.byPID["p2"].Status = StatusLost
-	r.byPID["p2"].Ready = false
-	r.mu.Unlock()
 
 	if _, err := r.LaunchGame("p1", "l1", r.Snapshot().Version, "https://example.test/game"); !errors.Is(err, ErrNotAllReady) {
-		t.Fatalf("launch with one connected player = %v, want ErrNotAllReady", err)
+		t.Fatalf("launch without second participant = %v, want ErrNotAllReady", err)
 	}
 }
 
