@@ -200,7 +200,7 @@ make test-video   # → docs/test-errors.mp4 (404, room_full, offline, F5, lost,
 | Fallback-видео | [`docs/demo-fallback.mp4`](docs/demo-fallback.mp4) | записано, 84 с, два окна, offline и рестарт |
 | Видео ошибок | [`docs/test-errors.mp4`](docs/test-errors.mp4) | записано, 78 с: 404, room_full, offline, F5, lost-seat, рестарт |
 | F5 без потери состояния | e2e «create → join → ... F5» | состояние, состав и игра совпадают |
-| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 11 e2e зелёные |
+| Сборка/тесты | `make test && pnpm --dir web build` | `go test -race` зелёный, 18 e2e зелёные |
 
 Внешние сервисы: `yandex.ru/games/api` (каталог, необязателен при `CATALOG_SOURCE=static`),
 `oauth.yandex.ru` (вход, необязателен при `AUTH_ENABLED=false`). Платных API нет.

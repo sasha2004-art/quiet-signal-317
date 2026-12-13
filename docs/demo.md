@@ -18,7 +18,7 @@ make build && make run          # http://127.0.0.1:8080
 - Два **разных** профиля браузера: обычное окно + инкогнито (общая cookie = один участник).
 - Проверка идемпотентности: `./scripts/verify.sh`.
 - Проверка рестарта: `./scripts/verify-persistence.sh`.
-- E2E: `make e2e` (11 сценариев, включая оверлей гостя, F5 хоста, recoveryMs, голосование,
+- E2E: `make e2e` (18 сценариев, включая оверлей гостя, F5 хоста, recoveryMs, голосование,
   lost-место и 404).
 - Видео: [`demo-fallback.mp4`](demo-fallback.mp4) (84 с, happy path + offline + рестарт)
   и [`test-errors.mp4`](test-errors.mp4) (78 с: 404, room_full, F5, lost-место, рестарт).
